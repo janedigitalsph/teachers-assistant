@@ -1,0 +1,2 @@
+Teacher’s Assistant v18.2 — release candidate
+Extract ZIP and upload all files together to an HTTPS static host. Open the hosted URL in Chrome on Android and use Install app / Add to Home screen. Load online once before testing offline. Back up records before updating; local data is tied to browser and origin. Use a dedicated hosting origin. No cloud sync. Keep recovery key safe. Use fictional data until browser/security and official grading/SF2 verification are complete. SF2 uses current roster; transfer/dropout counts manual.
