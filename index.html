@@ -212,14 +212,28 @@ function enterAccount(user) {
     try {
       main.textContent = "Verifying TeachAssist license…";
 
-      const verification =
-        await retrieveTeachAssistOfflineLicense(
-          onlineClient
-        );
+      // First, attempt to refresh the existing account session.
+const {
+  data: refreshedData,
+  error: refreshError
+} = await onlineClient.auth.refreshSession();
 
-      if (!verification.valid) {
-        throw new Error(verification.reason);
-      }
+if (
+  refreshError ||
+  !refreshedData?.session ||
+  refreshedData.session.user.id !== user.id
+) {
+  accountScreen('login');
+  return;
+}
+
+// Verify the license using the refreshed session.
+const verification =
+  await retrieveTeachAssistOfflineLicense(onlineClient);
+
+if (!verification.valid) {
+  throw new Error(verification.reason);
+}
 
       const { data, error } =
         await onlineClient.auth.getSession();
@@ -234,9 +248,10 @@ function enterAccount(user) {
 
 rememberTeachAssistAccount(user.id);
 
+// Preserve and copy the original encrypted vault
+// only when the account-specific vault does not exist.
 activeUser = user.id;
-      vaultName =
-        'teachersAssistant.v3.encrypted.' + user.id;
+vaultName = 'teachersAssistant.v3.encrypted.' + user.id;
 
       recoveryName = vaultName + '.recovery';
 
