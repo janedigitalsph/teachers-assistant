@@ -208,3 +208,42 @@ async function hashTeachAssistSnapshot(snapshot) {
     .map(byte => byte.toString(16).padStart(2, "0"))
     .join("");
 }
+
+async function saveTeachAssistSyncState(
+  userId,
+  version,
+  encryptedSnapshot
+) {
+  if (
+    !Number.isSafeInteger(version) ||
+    version < 1
+  ) {
+    throw new Error("Invalid cloud version.");
+  }
+
+  if (
+    !validateTeachAssistEncryptedWorkspace(
+      encryptedSnapshot
+    )
+  ) {
+    throw new Error("Invalid workspace snapshot.");
+  }
+
+  const snapshotHash =
+    await hashTeachAssistSnapshot(
+      encryptedSnapshot
+    );
+
+  const state = {
+    version: version,
+    snapshotHash: snapshotHash,
+    lastSync: new Date().toISOString()
+  };
+
+  localStorage.setItem(
+    getTeachAssistSyncStorageKey(userId),
+    JSON.stringify(state)
+  );
+
+  return state;
+}
