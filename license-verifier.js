@@ -1,0 +1,108 @@
+
+const LICENSE_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
+PASTE_YOUR_PUBLIC_KEY_HERE
+-----END PUBLIC KEY-----`;
+
+function base64UrlToBytes(value) {
+  const base64 = value
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
+
+  const binary = atob(
+    base64 + "=".repeat((4 - base64.length % 4) % 4)
+  );
+
+  return Uint8Array.from(binary, c => c.charCodeAt(0));
+}
+
+async function importLicensePublicKey() {
+  const pem = LICENSE_PUBLIC_KEY
+    .replace(/-----BEGIN PUBLIC KEY-----/g, "")
+    .replace(/-----END PUBLIC KEY-----/g, "")
+    .replace(/\s/g, "");
+
+  const binary = Uint8Array.from(
+    atob(pem),
+    c => c.charCodeAt(0)
+  );
+
+  return crypto.subtle.importKey(
+    "spki",
+    binary,
+    {
+      name: "ECDSA",
+      namedCurve: "P-256"
+    },
+    false,
+    ["verify"]
+  );
+}
+
+async function verifyOfflineLicense(token) {
+  try {
+    if (!token || typeof token !== "string") {
+      return { valid: false, reason: "Missing license token" };
+    }
+
+    const parts = token.split(".");
+
+    if (parts.length !== 2) {
+      return { valid: false, reason: "Invalid token format" };
+    }
+
+    const [payloadPart, signaturePart] = parts;
+
+    const payloadBytes = base64UrlToBytes(payloadPart);
+    const signatureBytes = base64UrlToBytes(signaturePart);
+
+    const payload = JSON.parse(
+      new TextDecoder().decode(payloadBytes)
+    );
+
+    const publicKey = await importLicensePublicKey();
+
+    const signatureValid = await crypto.subtle.verify(
+      {
+        name: "ECDSA",
+        hash: "SHA-256"
+      },
+      publicKey,
+      signatureBytes,
+      payloadBytes
+    );
+
+    if (!signatureValid) {
+      return { valid: false, reason: "Invalid signature" };
+    }
+
+    const now = Date.now();
+
+    if (
+      payload.offline_until &&
+      now > Date.parse(payload.offline_until)
+    ) {
+      return { valid: false, reason: "Offline license expired" };
+    }
+
+    if (
+      payload.expires_at &&
+      now > Date.parse(payload.expires_at)
+    ) {
+      return { valid: false, reason: "License expired" };
+    }
+
+    return {
+      valid: true,
+      payload,
+      reason: "License verified successfully"
+    };
+
+  } catch (error) {
+    console.error("License verification error:", error);
+
+    return {
+      valid: false,
+      reason: "License verification failed"
+    };
+  }
+}
