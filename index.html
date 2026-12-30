@@ -240,17 +240,33 @@ function enterAccount(user) {
 
       gate();
 
-    } catch (error) {
-      main.textContent =
-        "License verification unsuccessful. " +
-        error.message;
+    
+} catch (error) {
+  const message = String(error.message || "");
 
-      const retry = document.createElement('button');
-      retry.textContent = "Retry";
-      retry.onclick = () => location.reload();
-      main.append(retry);
+  if (
+    /no valid license for this device/i.test(message) ||
+    message.includes("no_valid_license_for_device")
+  ) {
+    showTeachAssistActivation(
+      onlineClient,
+      main,
+      async () => {
+        location.reload();
+      }
+    );
+  } else {
+    main.textContent =
+      "License verification unsuccessful. " + message;
 
-      document.getElementById('onlineLogout').hidden = false;
+    const retry = document.createElement("button");
+    retry.textContent = "Retry";
+    retry.onclick = () => location.reload();
+    main.append(retry);
+  }
+
+  document.getElementById("onlineLogout").hidden = false;
+
 
     } finally {
       licenseCheckInProgress = false;
