@@ -1,10 +1,13 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TeachAssist License Test</title>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <style>
 body {
   font-family: Arial, sans-serif;
@@ -12,6 +15,7 @@ body {
   color: #263b2e;
   padding: 24px;
 }
+
 main {
   max-width: 500px;
   margin: 40px auto;
@@ -19,6 +23,7 @@ main {
   padding: 24px;
   border-radius: 16px;
 }
+
 button {
   background: #527a60;
   color: white;
@@ -27,27 +32,85 @@ button {
   border-radius: 8px;
   width: 100%;
   font-size: 16px;
+  margin-top: 10px;
+  cursor: pointer;
 }
-pre {
+
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+pre, textarea {
   background: #f4f6f4;
   padding: 16px;
   border-radius: 8px;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+pre {
+  white-space: pre-wrap;
+}
+
+textarea {
+  font-family: monospace;
+  font-size: 12px;
+  resize: vertical;
+}
+
+#tokenSection {
+  display: none;
+  margin-top: 24px;
+}
+
+#copyStatus {
+  font-size: 14px;
+  color: #527a60;
 }
 </style>
 </head>
+
 <body>
+
 <main>
+
 <h1>TeachAssist</h1>
 <h3>Offline License Test</h3>
 <p>Phase 22 — Signing Verification</p>
 
 <button id="testButton">Run License Test</button>
+
 <pre id="result">Ready to test.</pre>
+
+<div id="tokenSection">
+
+  <h3>Signed License Token</h3>
+
+  <p>
+    Your signed token was successfully generated.
+  </p>
+
+  <textarea
+    id="signedToken"
+    rows="7"
+    readonly
+    spellcheck="false"
+  ></textarea>
+
+  <button id="copyButton">
+    Copy Token
+  </button>
+
+  <p id="copyStatus"></p>
+
+</div>
+
 </main>
 
 <script>
+
 const client = window.supabase.createClient(
   "https://shsgtgekvzemqfekyxzs.supabase.co",
   "sb_publishable_Cl6ZUMCpRwxJW1r2uKX3gw_LgpYfDgS"
@@ -55,17 +118,31 @@ const client = window.supabase.createClient(
 
 const result = document.getElementById("result");
 const button = document.getElementById("testButton");
+const tokenSection = document.getElementById("tokenSection");
+const signedToken = document.getElementById("signedToken");
+const copyButton = document.getElementById("copyButton");
+const copyStatus = document.getElementById("copyStatus");
+
+// RUN LICENSE TEST
 
 button.onclick = async () => {
+
   button.disabled = true;
+  tokenSection.style.display = "none";
+  signedToken.value = "";
+  copyStatus.textContent = "";
+
   result.textContent = "Checking account...";
 
   try {
+
     const { data, error } = await client.auth.getSession();
 
     if (error || !data.session) {
+
       result.textContent =
         "No active session. Log into TeachAssist using this browser and try again.";
+
       return;
     }
 
@@ -82,7 +159,9 @@ button.onclick = async () => {
     );
 
     if (response.error) {
+
       let details = "";
+
       try {
         const body = await response.error.context.json();
         details = body.error || "";
@@ -91,6 +170,7 @@ button.onclick = async () => {
       result.textContent =
         "TEST FAILED\n" +
         response.error.message + "\n" + details;
+
       return;
     }
 
@@ -101,7 +181,11 @@ button.onclick = async () => {
       typeof license.token === "string" &&
       license.token.split(".").length === 2
     ) {
+
+      // DISPLAY SIGNING TEST RESULT
+
       result.textContent = JSON.stringify({
+
         result: "SIGNING TEST PASSED",
         authenticated: true,
         valid: true,
@@ -109,19 +193,67 @@ button.onclick = async () => {
         token_length: license.token.length,
         offline_until: license.offline_until,
         expires_at: license.expires_at
+
       }, null, 2);
+
+      // DISPLAY ACTUAL TOKEN
+
+      signedToken.value = license.token;
+
+      tokenSection.style.display = "block";
+
     } else {
+
       result.textContent =
         "TEST FAILED: No valid signed token received.";
+
     }
 
-  } catch {
+  } catch (error) {
+
     result.textContent =
-      "TEST FAILED: Unexpected connection error.";
+      "TEST FAILED: " + error.message;
+
   } finally {
+
     button.disabled = false;
+
   }
+
 };
+
+
+// COPY TOKEN BUTTON
+
+copyButton.onclick = async () => {
+
+  const token = signedToken.value;
+
+  if (!token) {
+    copyStatus.textContent = "No token available.";
+    return;
+  }
+
+  try {
+
+    await navigator.clipboard.writeText(token);
+
+    copyStatus.textContent =
+      "Token copied successfully!";
+
+  } catch (error) {
+
+    signedToken.focus();
+    signedToken.select();
+
+    copyStatus.textContent =
+      "Automatic copy unavailable. Select and copy the token manually.";
+
+  }
+
+};
+
 </script>
+
 </body>
 </html>
