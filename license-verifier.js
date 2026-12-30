@@ -139,11 +139,12 @@ async function verifyOfflineLicense(token) {
     };
 
   } catch (error) {
-    console.error("License verification error:", error);
+  console.error("License verification error:", error);
 
-    return {
-      valid: false,
-      reason: "License verification failed"
-    };
-  }
+  return {
+    valid: false,
+    reason: "License verification failed: " +
+      (error?.message || String(error))
+  };
+}
 }
