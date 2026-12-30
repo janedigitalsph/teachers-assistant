@@ -168,3 +168,22 @@ if (payload.expires_at !== null) {
   };
 }
 }
+
+function getTeachAssistDeviceIdentifier() {
+  const storageKey = "teachassist.device.v1";
+  let deviceIdentifier = localStorage.getItem(storageKey);
+
+  if (deviceIdentifier === null) {
+    deviceIdentifier = crypto.randomUUID();
+    localStorage.setItem(storageKey, deviceIdentifier);
+  }
+
+  if (
+    deviceIdentifier.length < 16 ||
+    deviceIdentifier.length > 128
+  ) {
+    throw new Error("Invalid device identifier");
+  }
+
+  return deviceIdentifier;
+}
