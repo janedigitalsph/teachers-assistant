@@ -374,7 +374,11 @@ new MutationObserver(addPasswordVisibility)
 <script src="./license-verifier.js"></script>
 
 <script>
-startOnline();
+if (navigator.onLine === false) {
+  startOffline();
+} else {
+  startOnline();
+}
 
 if ('serviceWorker' in navigator &&
     location.protocol !== 'file:') {
