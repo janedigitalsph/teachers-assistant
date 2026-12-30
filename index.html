@@ -198,7 +198,11 @@ let licenseCheckInProgress = false;
 function enterAccount(user) {
   if (
     recoveryMode ||
-    activeUser === user.id ||
+    
+rememberTeachAssistAccount(user.id);
+
+activeUser = user.id;
+
     licenseCheckInProgress
   ) return;
 
