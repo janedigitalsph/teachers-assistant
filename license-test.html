@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TeachAssist License Test</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #eef3ee;
+  color: #263b2e;
+  padding: 24px;
+}
+main {
+  max-width: 500px;
+  margin: 40px auto;
+  background: white;
+  padding: 24px;
+  border-radius: 16px;
+}
+button {
+  background: #527a60;
+  color: white;
+  border: none;
+  padding: 15px;
+  border-radius: 8px;
+  width: 100%;
+  font-size: 16px;
+}
+pre {
+  background: #f4f6f4;
+  padding: 16px;
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+</style>
+</head>
+<body>
+<main>
+<h1>TeachAssist</h1>
+<h3>Offline License Test</h3>
+<p>Phase 22 — Signing Verification</p>
+
+<button id="testButton">Run License Test</button>
+<pre id="result">Ready to test.</pre>
+</main>
+
+<script>
+const client = window.supabase.createClient(
+  "https://shsgtgekvzemqfekyxzs.supabase.co",
+  "sb_publishable_Cl6ZUMCpRwxJW1r2uKX3gw_LgpYfDgS"
+);
+
+const result = document.getElementById("result");
+const button = document.getElementById("testButton");
+
+button.onclick = async () => {
+  button.disabled = true;
+  result.textContent = "Checking account...";
+
+  try {
+    const { data, error } = await client.auth.getSession();
+
+    if (error || !data.session) {
+      result.textContent =
+        "No active session. Log into TeachAssist using this browser and try again.";
+      return;
+    }
+
+    result.textContent =
+      "Account detected. Requesting signed license...";
+
+    const response = await client.functions.invoke(
+      "issue-offline-license",
+      {
+        body: {
+          device_identifier: "teachassist-test-device-001"
+        }
+      }
+    );
+
+    if (response.error) {
+      let details = "";
+      try {
+        const body = await response.error.context.json();
+        details = body.error || "";
+      } catch {}
+
+      result.textContent =
+        "TEST FAILED\n" +
+        response.error.message + "\n" + details;
+      return;
+    }
+
+    const license = response.data;
+
+    if (
+      license?.valid === true &&
+      typeof license.token === "string" &&
+      license.token.split(".").length === 2
+    ) {
+      result.textContent = JSON.stringify({
+        result: "SIGNING TEST PASSED",
+        authenticated: true,
+        valid: true,
+        signed_token_received: true,
+        token_length: license.token.length,
+        offline_until: license.offline_until,
+        expires_at: license.expires_at
+      }, null, 2);
+    } else {
+      result.textContent =
+        "TEST FAILED: No valid signed token received.";
+    }
+
+  } catch {
+    result.textContent =
+      "TEST FAILED: Unexpected connection error.";
+  } finally {
+    button.disabled = false;
+  }
+};
+</script>
+</body>
+</html>
