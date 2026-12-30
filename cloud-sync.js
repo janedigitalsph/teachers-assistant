@@ -278,3 +278,44 @@ async function hasTeachAssistLocalChanges(
 
   return currentHash !== syncState.snapshotHash;
 }
+
+async function prepareTeachAssistCloudSnapshot(
+  workspaceValue,
+  encryptionKey,
+  encryptionSalt
+) {
+  if (
+    !workspaceValue ||
+    typeof workspaceValue !== "object" ||
+    !encryptionKey ||
+    !(encryptionSalt instanceof Uint8Array) ||
+    encryptionSalt.length !== 16
+  ) {
+    throw new Error("Invalid workspace encryption inputs.");
+  }
+
+  const workspaceSnapshot =
+    JSON.stringify(workspaceValue);
+
+  const encryptedObject = await seal(
+    workspaceValue,
+    encryptionKey,
+    encryptionSalt
+  );
+
+  const encryptedSnapshot =
+    JSON.stringify(encryptedObject);
+
+  if (
+    !validateTeachAssistEncryptedWorkspace(
+      encryptedSnapshot
+    )
+  ) {
+    throw new Error("Encrypted snapshot validation failed.");
+  }
+
+  return {
+    workspaceSnapshot,
+    encryptedSnapshot
+  };
+}
