@@ -193,7 +193,71 @@ function accountScreen(mode='login'){
  const links=document.getElementById('onlineLinks');if(!reset)for(const [m,t] of [['login','Log in'],['signup','Create account'],['forgot','Forgot password']]){if(m===mode)continue;const b=document.createElement('button');b.textContent=t;b.onclick=()=>accountScreen(m);links.append(b)}
  const f=document.getElementById('onlineForm');f.onsubmit=async e=>{e.preventDefault();const msg=document.getElementById('onlineMsg'),b=f.querySelector('button');b.disabled=true;try{const email=f.elements.email?.value.trim(),password=f.elements.pw?.value;let r;if(reset){r=await onlineClient.auth.updateUser({password});if(r.error)throw r.error;recoveryMode=false;await onlineClient.auth.signOut();location.replace(redirectURL);return}else if(forgot){r=await onlineClient.auth.resetPasswordForEmail(email,{redirectTo:redirectURL})}else if(signup){r=await onlineClient.auth.signUp({email,password,options:{emailRedirectTo:redirectURL}})}else{r=await onlineClient.auth.signInWithPassword({email,password})}if(r.error)throw r.error;if(!forgot&&r.data.session){enterAccount(r.data.session.user);return}msg.textContent=forgot?'If the account exists, check your email for a reset link.':'Check your email for a verification link.'}catch(err){msg.textContent=err.message||'Request failed.'}finally{b.disabled=false}};
 }
-function enterAccount(user){if(recoveryMode||activeUser===user.id)return;activeUser=user.id;vaultName='teachersAssistant.v3.encrypted.'+user.id;recoveryName=vaultName+'.recovery';document.getElementById('localLock').hidden=false;document.getElementById('onlineLogout').hidden=false;gate()}
+let licenseCheckInProgress = false;
+
+function enterAccount(user) {
+  if (
+    recoveryMode ||
+    activeUser === user.id ||
+    licenseCheckInProgress
+  ) return;
+
+  licenseCheckInProgress = true;
+
+  setTimeout(async () => {
+    try {
+      main.textContent = "Verifying TeachAssist license…";
+
+      const verification =
+        await retrieveTeachAssistOfflineLicense(
+          onlineClient
+        );
+
+      if (!verification.valid) {
+        throw new Error(verification.reason);
+      }
+
+      const { data, error } =
+        await onlineClient.auth.getSession();
+
+      if (
+        error ||
+        data.session?.user?.id !== user.id ||
+        recoveryMode
+      ) {
+        throw new Error("Account session changed");
+      }
+
+      activeUser = user.id;
+
+      vaultName =
+        'teachersAssistant.v3.encrypted.' + user.id;
+
+      recoveryName = vaultName + '.recovery';
+
+      document.getElementById('localLock').hidden = false;
+      document.getElementById('onlineLogout').hidden = false;
+
+      gate();
+
+    } catch (error) {
+      main.textContent =
+        "License verification unsuccessful. " +
+        error.message;
+
+      const retry = document.createElement('button');
+      retry.textContent = "Retry";
+      retry.onclick = () => location.reload();
+      main.append(retry);
+
+      document.getElementById('onlineLogout').hidden = false;
+
+    } finally {
+      licenseCheckInProgress = false;
+    }
+  }, 0);
+}
+
 async function startOnline(){nav.style.display='none';document.getElementById('menu').disabled=true;main.textContent='Connecting to TeachAssist…';try{if(!window.supabase)throw Error('Authentication library unavailable. Connect to the internet and reload.');onlineClient=window.supabase.createClient('https://shsgtgekvzemqfekyxzs.supabase.co','sb_publishable_Cl6ZUMCpRwxJW1r2uKX3gw_LgpYfDgS');onlineClient.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){recoveryMode=true;accountScreen('reset')}else if(event==='SIGNED_OUT'&&activeUser){locked=true;location.reload()}else if(event==='SIGNED_IN'&&session&&!recoveryMode){enterAccount(session.user)}});const {data,error}=await onlineClient.auth.getSession();if(error)throw error;if(!recoveryMode){if(data.session)enterAccount(data.session.user);else accountScreen()}}catch(e){main.textContent=e.message;const b=document.createElement('button');b.textContent='Retry';b.onclick=()=>location.reload();main.append(b)}}
 document.getElementById('onlineLogout').onclick=async()=>{locked=true;await queue;const {error}=await onlineClient.auth.signOut();if(error){alert(error.message);location.reload();return}location.replace(redirectURL)};
 
