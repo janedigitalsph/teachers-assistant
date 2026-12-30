@@ -12,7 +12,10 @@ function base64UrlToBytes(value) {
     base64 + "=".repeat((4 - base64.length % 4) % 4)
   );
 
-  return Uint8Array.from(binary, c => c.charCodeAt(0));
+  return Uint8Array.from(
+    binary,
+    c => c.charCodeAt(0)
+  );
 }
 
 async function importLicensePublicKey() {
@@ -41,25 +44,43 @@ async function importLicensePublicKey() {
 async function verifyOfflineLicense(token) {
   try {
     if (!token || typeof token !== "string") {
-      return { valid: false, reason: "Missing license token" };
+      return {
+        valid: false,
+        reason: "Missing license token"
+      };
     }
 
     const parts = token.split(".");
 
     if (parts.length !== 2) {
-      return { valid: false, reason: "Invalid token format" };
+      return {
+        valid: false,
+        reason: "Invalid token format"
+      };
     }
 
-    const [payloadPart, signaturePart] = parts;
+    const [encodedPayload, signaturePart] = parts;
 
-    const payloadBytes = base64UrlToBytes(payloadPart);
-    const signatureBytes = base64UrlToBytes(signaturePart);
+    // Decode payload for inspection.
+    const payloadBytes = base64UrlToBytes(encodedPayload);
 
     const payload = JSON.parse(
       new TextDecoder().decode(payloadBytes)
     );
 
+    // Import public key.
     const publicKey = await importLicensePublicKey();
+
+    // IMPORTANT:
+    // Verify the original encoded payload,
+    // exactly as the Supabase function signed it.
+    const message = new TextEncoder().encode(
+      encodedPayload
+    );
+
+    const signatureBytes = base64UrlToBytes(
+      signaturePart
+    );
 
     const signatureValid = await crypto.subtle.verify(
       {
@@ -68,27 +89,47 @@ async function verifyOfflineLicense(token) {
       },
       publicKey,
       signatureBytes,
-      payloadBytes
+      message
     );
 
     if (!signatureValid) {
-      return { valid: false, reason: "Invalid signature" };
+      return {
+        valid: false,
+        reason: "Invalid digital signature"
+      };
     }
 
-    const now = Date.now();
+    // Check issuer and version.
+    if (
+      payload.issuer !== "TeachAssist" ||
+      payload.version !== 1
+    ) {
+      return {
+        valid: false,
+        reason: "Invalid license issuer or version"
+      };
+    }
 
+    // Check offline validity.
     if (
       payload.offline_until &&
-      now > Date.parse(payload.offline_until)
+      Date.now() > Date.parse(payload.offline_until)
     ) {
-      return { valid: false, reason: "Offline license expired" };
+      return {
+        valid: false,
+        reason: "Offline license expired"
+      };
     }
 
+    // Check permanent license expiration, if applicable.
     if (
       payload.expires_at &&
-      now > Date.parse(payload.expires_at)
+      Date.now() > Date.parse(payload.expires_at)
     ) {
-      return { valid: false, reason: "License expired" };
+      return {
+        valid: false,
+        reason: "License expired"
+      };
     }
 
     return {
