@@ -288,3 +288,56 @@ async function retrieveTeachAssistOfflineLicense(client) {
   return verification;
 }
 
+async function validateTeachAssistLocalLicense(userId) {
+  try {
+    if (typeof userId !== "string" || !userId.trim()) {
+      return {
+        valid: false,
+        reason: "Missing user identity"
+      };
+    }
+
+    const deviceIdentifier =
+      getTeachAssistDeviceIdentifier();
+
+    const token = localStorage.getItem(
+      "teachassist.license.v1." + userId
+    );
+
+    if (!token) {
+      return {
+        valid: false,
+        reason: "No stored offline license"
+      };
+    }
+
+    const verification =
+      await verifyOfflineLicense(token);
+
+    if (!verification.valid) {
+      return verification;
+    }
+
+    const payload = verification.payload;
+
+    if (
+      payload.app !== "TeachAssist" ||
+      payload.user_id !== userId ||
+      payload.device_identifier !== deviceIdentifier
+    ) {
+      return {
+        valid: false,
+        reason: "License identity mismatch"
+      };
+    }
+
+    return verification;
+
+  } catch (error) {
+    return {
+      valid: false,
+      reason: error.message || "Offline validation failed"
+    };
+  }
+}
+
