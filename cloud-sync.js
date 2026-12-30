@@ -351,3 +351,47 @@ async function decryptTeachAssistCloudSnapshot(
     verified: true
   };
 }
+
+async function prepareTeachAssistLocalRestore(
+  workspaceValue,
+  localKey,
+  localSalt
+) {
+  if (
+    !workspaceValue ||
+    typeof workspaceValue !== "object" ||
+    !workspaceValue.profile ||
+    typeof workspaceValue.year !== "string" ||
+    !["1", "2", "3"].includes(workspaceValue.term) ||
+    !Array.isArray(workspaceValue.learners)
+  ) {
+    throw new Error("Invalid downloaded workspace data.");
+  }
+
+  if (
+    !localKey ||
+    !(localSalt instanceof Uint8Array) ||
+    localSalt.length !== 16
+  ) {
+    throw new Error("Invalid local encryption settings.");
+  }
+
+  const encryptedObject = await seal(
+    workspaceValue,
+    localKey,
+    localSalt
+  );
+
+  const encryptedSnapshot =
+    JSON.stringify(encryptedObject);
+
+  if (
+    !validateTeachAssistEncryptedWorkspace(
+      encryptedSnapshot
+    )
+  ) {
+    throw new Error("Local encryption verification failed.");
+  }
+
+  return encryptedSnapshot;
+}
