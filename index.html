@@ -282,7 +282,52 @@ activeUser = user.id;
   }, 0);
 }
 
-async function startOnline(){nav.style.display='none';document.getElementById('menu').disabled=true;main.textContent='Connecting to TeachAssist…';try{if(!window.supabase)throw Error('Authentication library unavailable. Connect to the internet and reload.');onlineClient=window.supabase.createClient('https://shsgtgekvzemqfekyxzs.supabase.co','sb_publishable_Cl6ZUMCpRwxJW1r2uKX3gw_LgpYfDgS');onlineClient.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){recoveryMode=true;accountScreen('reset')}else if(event==='SIGNED_OUT'&&activeUser){locked=true;location.reload()}else if(event==='SIGNED_IN'&&session&&!recoveryMode){enterAccount(session.user)}});const {data,error}=await onlineClient.auth.getSession();if(error)throw error;if(!recoveryMode){if(data.session)enterAccount(data.session.user);else accountScreen()}}catch(e){main.textContent=e.message;const b=document.createElement('button');b.textContent='Retry';b.onclick=()=>location.reload();main.append(b)}}
+async function startOffline() {
+  nav.style.display = 'none';
+  document.getElementById('menu').disabled = true;
+  main.textContent = 'Verifying offline access…';
+
+  try {
+    const userId = getTeachAssistLastAccount();
+
+    if (!userId) {
+      throw new Error('Connect to the internet and sign in first.');
+    }
+
+    const verification =
+      await validateTeachAssistLocalLicense(userId);
+
+    if (!verification.valid) {
+      throw new Error(verification.reason);
+    }
+
+    const savedVault =
+      'teachersAssistant.v3.encrypted.' + userId;
+
+    if (!localStorage.getItem(savedVault)) {
+      throw new Error('No existing encrypted workspace found.');
+    }
+
+    teachAssistOfflineMode = true;
+    activeUser = userId;
+    vaultName = savedVault;
+    recoveryName = vaultName + '.recovery';
+
+    document.getElementById('localLock').hidden = false;
+    document.getElementById('onlineLogout').hidden = true;
+
+    gate();
+
+  } catch (error) {
+    main.textContent =
+      'Offline access unavailable. ' + error.message;
+
+    const retry = document.createElement('button');
+    retry.textContent = 'Retry';
+    retry.onclick = () => location.reload();
+    main.append(retry);
+  }
+}async function startOnline(){nav.style.display='none';document.getElementById('menu').disabled=true;main.textContent='Connecting to TeachAssist…';try{if(!window.supabase)throw Error('Authentication library unavailable. Connect to the internet and reload.');onlineClient=window.supabase.createClient('https://shsgtgekvzemqfekyxzs.supabase.co','sb_publishable_Cl6ZUMCpRwxJW1r2uKX3gw_LgpYfDgS');onlineClient.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){recoveryMode=true;accountScreen('reset')}else if(event==='SIGNED_OUT'&&activeUser){locked=true;location.reload()}else if(event==='SIGNED_IN'&&session&&!recoveryMode){enterAccount(session.user)}});const {data,error}=await onlineClient.auth.getSession();if(error)throw error;if(!recoveryMode){if(data.session)enterAccount(data.session.user);else accountScreen()}}catch(e){main.textContent=e.message;const b=document.createElement('button');b.textContent='Retry';b.onclick=()=>location.reload();main.append(b)}}
 document.getElementById('onlineLogout').onclick = async () => {
   if (!navigator.onLine || !onlineClient) {
     alert("Please connect to the internet before signing out.");
