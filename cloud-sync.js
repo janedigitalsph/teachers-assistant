@@ -30,7 +30,23 @@ async function fetchTeachAssistCloudWorkspace(client) {
       "Cloud retrieval failed."
     );
   }
+if (
+  data.exists === true &&
+  !validateTeachAssistEncryptedWorkspace(
+    data.encrypted_data
+  )
+) {
+  throw new Error(
+    "Invalid cloud workspace format."
+  );
+}
 
+if (
+  data.exists !== true &&
+  data.exists !== false
+) {
+  throw new Error("Invalid cloud response.");
+}
   return data;
 }
 
@@ -89,19 +105,7 @@ if (!validateTeachAssistEncryptedWorkspace(encryptedData)) {
   }
 
   
-if (
-  data.exists === true &&
-  !validateTeachAssistEncryptedWorkspace(
-    data.encrypted_data
-  )
-) {
-  throw new Error(
-    "Invalid cloud workspace format."
-  );
-}
-
 return data;
-
 }
 
 function validateTeachAssistEncryptedWorkspace(raw) {
