@@ -5,6 +5,7 @@
 // Stage 1: Secure cloud communication
 
 
+
 async function fetchTeachAssistCloudWorkspace(client) {
   if (!navigator.onLine) {
     throw new Error("Internet connection required.");
@@ -44,8 +45,6 @@ async function fetchTeachAssistCloudWorkspace(client) {
 
   return data;
 }
-
-
 
 async function uploadTeachAssistCloudWorkspace(
   client,
@@ -99,7 +98,6 @@ async function uploadTeachAssistCloudWorkspace(
 
   return data;
 }
-
 
 function validateTeachAssistEncryptedWorkspace(raw) {
   try {
