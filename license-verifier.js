@@ -187,3 +187,45 @@ function getTeachAssistDeviceIdentifier() {
 
   return deviceIdentifier;
 }
+
+async function activateTeachAssistLicense(client, activationKey) {
+  const deviceIdentifier =
+    getTeachAssistDeviceIdentifier();
+
+  const key = activationKey.trim().toUpperCase();
+
+  if (key.length !== 38) {
+    throw new Error("Invalid activation key");
+  }
+
+  const { data: licenseId, error: activationError } =
+    await client.rpc("activate_license", {
+      p_activation_key: key
+    });
+
+  if (activationError) {
+    throw new Error(activationError.message);
+  }
+
+  if (!licenseId) {
+    throw new Error("License activation failed");
+  }
+
+  const { data: deviceId, error: deviceError } =
+    await client.rpc("register_device", {
+      p_license_id: licenseId,
+      p_device_identifier: deviceIdentifier
+    });
+
+  if (deviceError) {
+    throw new Error(deviceError.message);
+  }
+
+  return {
+    success: true,
+    licenseId,
+    deviceId,
+    deviceIdentifier
+  };
+}
+
