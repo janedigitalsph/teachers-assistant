@@ -209,10 +209,12 @@ async function hashTeachAssistSnapshot(snapshot) {
     .join("");
 }
 
+
 async function saveTeachAssistSyncState(
   userId,
   version,
-  encryptedSnapshot
+  encryptedSnapshot,
+  workspaceSnapshot
 ) {
   if (
     !Number.isSafeInteger(version) ||
@@ -226,8 +228,33 @@ async function saveTeachAssistSyncState(
       encryptedSnapshot
     )
   ) {
-    throw new Error("Invalid workspace snapshot.");
+    throw new Error("Invalid encrypted workspace.");
   }
+
+  if (
+    typeof workspaceSnapshot !== "string" ||
+    !workspaceSnapshot.trim()
+  ) {
+    throw new Error("Invalid local workspace snapshot.");
+  }
+
+  const snapshotHash =
+    await hashTeachAssistSnapshot(workspaceSnapshot);
+
+  const state = {
+    version,
+    snapshotHash,
+    lastSync: new Date().toISOString()
+  };
+
+  localStorage.setItem(
+    getTeachAssistSyncStorageKey(userId),
+    JSON.stringify(state)
+  );
+
+  return state;
+}
+
 
   const snapshotHash =
     await hashTeachAssistSnapshot(
