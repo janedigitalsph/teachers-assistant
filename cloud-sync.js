@@ -84,18 +84,22 @@ if (!validateTeachAssistEncryptedWorkspace(encryptedData)) {
     }
   );
 
-  if (error) {
-    throw new Error(error.message);
-  }
+  return data;
+  if (
+  data.exists === true &&
+  !validateTeachAssistEncryptedWorkspace(
+    data.encrypted_data
+  )
+) {
+  throw new Error("Invalid cloud workspace format.");
+}
 
-  if (data?.reason === "version_conflict") {
-    return {
-      success: false,
-      conflict: true,
-      reason: "version_conflict"
-    };
-  }
-
+if (
+  data.exists !== true &&
+  data.exists !== false
+) {
+  throw new Error("Invalid cloud response.");
+}
   if (!data || data.success !== true) {
     throw new Error(
       data?.details ||
