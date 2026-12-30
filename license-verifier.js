@@ -255,9 +255,31 @@ async function retrieveTeachAssistOfflineLicense(client) {
       }
     );
 
-  if (error) {
-    throw error;
+  
+if (error) {
+  let details = error.message;
+
+  if (
+    error.context &&
+    typeof error.context.json === "function"
+  ) {
+    try {
+      const response = await error.context.json();
+
+      details =
+        response.reason ||
+        response.error ||
+        response.message ||
+        details;
+
+    } catch {
+      // Keep the original error message.
+    }
   }
+
+  throw new Error(details);
+}
+
 
   if (!data || data.valid !== true || !data.token) {
     throw new Error("Unable to retrieve offline license");
