@@ -4,6 +4,7 @@
 // TeachAssist Cloud Synchronization
 // Stage 1: Secure cloud communication
 
+
 async function fetchTeachAssistCloudWorkspace(client) {
   if (!navigator.onLine) {
     throw new Error("Internet connection required.");
@@ -19,9 +20,7 @@ async function fetchTeachAssistCloudWorkspace(client) {
     }
   );
 
-  if (error) {
-    throw new Error(error.message);
-  }
+  if (error) throw new Error(error.message);
 
   if (!data || data.success !== true) {
     throw new Error(
@@ -30,25 +29,23 @@ async function fetchTeachAssistCloudWorkspace(client) {
       "Cloud retrieval failed."
     );
   }
-if (
-  data.exists === true &&
-  !validateTeachAssistEncryptedWorkspace(
-    data.encrypted_data
-  )
-) {
-  throw new Error(
-    "Invalid cloud workspace format."
-  );
-}
 
-if (
-  data.exists !== true &&
-  data.exists !== false
-) {
-  throw new Error("Invalid cloud response.");
-}
+  if (data.exists === true) {
+    if (
+      !validateTeachAssistEncryptedWorkspace(
+        data.encrypted_data
+      )
+    ) {
+      throw new Error("Invalid cloud workspace format.");
+    }
+  } else if (data.exists !== false) {
+    throw new Error("Invalid cloud response.");
+  }
+
   return data;
 }
+
+
 
 async function uploadTeachAssistCloudWorkspace(
   client,
@@ -59,11 +56,9 @@ async function uploadTeachAssistCloudWorkspace(
     throw new Error("Internet connection required.");
   }
 
-  
-if (!validateTeachAssistEncryptedWorkspace(encryptedData)) {
-  throw new Error("Invalid encrypted workspace format.");
-}
-
+  if (!validateTeachAssistEncryptedWorkspace(encryptedData)) {
+    throw new Error("Invalid encrypted workspace format.");
+  }
 
   if (
     !Number.isSafeInteger(expectedVersion) ||
@@ -84,22 +79,16 @@ if (!validateTeachAssistEncryptedWorkspace(encryptedData)) {
     }
   );
 
-  return data;
-  if (
-  data.exists === true &&
-  !validateTeachAssistEncryptedWorkspace(
-    data.encrypted_data
-  )
-) {
-  throw new Error("Invalid cloud workspace format.");
-}
+  if (error) throw new Error(error.message);
 
-if (
-  data.exists !== true &&
-  data.exists !== false
-) {
-  throw new Error("Invalid cloud response.");
-}
+  if (data?.reason === "version_conflict") {
+    return {
+      success: false,
+      conflict: true,
+      reason: "version_conflict"
+    };
+  }
+
   if (!data || data.success !== true) {
     throw new Error(
       data?.details ||
@@ -108,9 +97,9 @@ if (
     );
   }
 
-  
-return data;
+  return data;
 }
+
 
 function validateTeachAssistEncryptedWorkspace(raw) {
   try {
