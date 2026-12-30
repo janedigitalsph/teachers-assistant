@@ -91,3 +91,55 @@ async function uploadTeachAssistCloudWorkspace(
 
   return data;
 }
+
+function validateTeachAssistEncryptedWorkspace(raw) {
+  try {
+    if (typeof raw !== "string" || !raw.trim()) {
+      return false;
+    }
+
+    const workspace = JSON.parse(raw);
+
+    if (!workspace || workspace.version !== 1) {
+      return false;
+    }
+
+    const allowedFields = [
+      "version", "salt", "iv", "cipher"
+    ];
+
+    if (
+      Object.keys(workspace).length !== 4 ||
+      Object.keys(workspace).some(
+        key => !allowedFields.includes(key)
+      )
+    ) {
+      return false;
+    }
+
+    if (
+      typeof workspace.salt !== "string" ||
+      typeof workspace.iv !== "string" ||
+      typeof workspace.cipher !== "string"
+    ) {
+      return false;
+    }
+
+    if (atob(workspace.salt).length !== 16) {
+      return false;
+    }
+
+    if (atob(workspace.iv).length !== 12) {
+      return false;
+    }
+
+    if (atob(workspace.cipher).length <= 16) {
+      return false;
+    }
+
+    return true;
+
+  } catch (error) {
+    return false;
+  }
+}
