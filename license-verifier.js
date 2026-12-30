@@ -459,4 +459,12 @@ function clearTeachAssistLastAccount() {
     "teachassist.lastAccount.v1"
   );
 }
+function clearTeachAssistOfflineAccess(userId) {
+  if (typeof userId === "string" && userId.trim()) {
+    localStorage.removeItem(
+      "teachassist.license.v1." + userId
+    );
+  }
 
+  clearTeachAssistLastAccount();
+}
