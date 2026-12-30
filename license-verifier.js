@@ -437,3 +437,26 @@ function showTeachAssistActivation(
   container.append(panel);
 }
 
+function rememberTeachAssistAccount(userId) {
+  if (typeof userId !== "string" || !userId.trim()) {
+    throw new Error("Invalid account identity");
+  }
+
+  localStorage.setItem(
+    "teachassist.lastAccount.v1",
+    userId
+  );
+}
+
+function getTeachAssistLastAccount() {
+  return localStorage.getItem(
+    "teachassist.lastAccount.v1"
+  );
+}
+
+function clearTeachAssistLastAccount() {
+  localStorage.removeItem(
+    "teachassist.lastAccount.v1"
+  );
+}
+
