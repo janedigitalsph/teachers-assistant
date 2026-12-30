@@ -180,7 +180,7 @@ function exportPage(){main.innerHTML=`<h1>Import, Export & Backup</h1><p>Files c
 const nav=document.querySelector('#nav'),main=document.querySelector('#main');
 function show(i){if(locked)return;if(!modules[i])i=0;document.querySelectorAll('#nav button').forEach((b,j)=>b.classList.toggle('active',i===j));nav.classList.remove('open');if(i===1){profilePage();return}if(i===2){plannerPage();return}if(i===3){advisoryPage();return}if(i===4){lacPage();return}if(i===5){meetPage();return}if(i===6){classesPage();return}if(i===7){attendancePage();return}if(i===8){classRecordPage();return}if(i===9){reportsPage();return}if(i===10){checklistPage();return}if(i===11){exportPage();securityPanel();return}if(i===12){settingsPage();recoveryPanel();return}if(i===13){learnersPage();return}if(i===14){advisoryExtras();return}if(i===15){anecdotalPage();return}if(i===0){main.innerHTML=`<section class="hero"><div class="muted"><span id="dashYear"></span></div><h1><span id="welcome"></span></h1><p>Plan, manage, teach, and track with ease.</p></section><div class="grid">${[['Classes',(data.classes?.[data.year]?.length||0)+' / 10'],['Advisory learners',data.learners.filter(x=>x.status==='Enrolled'&&data.advisories?.[data.year]?.ids?.includes(x.id)).length],['Pending reports',(data.checklists?.[data.year]?.[data.term]||[]).filter(x=>!x.submitted).length],['Master learners',data.learners.length]].map(x=>`<div class="tile"><div class="muted">${x[0]}</div><h2>${x[1]}</h2></div>`).join('')}</div><h2>Teacher’s workspace</h2><div class="grid">${modules.slice(1).map((m,j)=>`<button class="tile" onclick="go(${j+1})"><span>${m[1]}</span><b>${m[0]}</b></button>`).join('')}</div>`;document.querySelector('#dashYear').textContent='School Year '+data.year+' · Term '+data.term;document.querySelector('#welcome').textContent='Welcome, '+(data.profile.name||'Teacher')+'!'}else{let m=modules[i];main.innerHTML=`<div class="muted">Workspace / ${m[0]}</div><h1>${m[1]} ${m[0]}</h1><p>${m[2]}</p><section class="panel"><h2>Module reserved</h2><p>This page is connected to the navigation. Its data-entry and storage features will be implemented in a later phase.</p><button onclick="go(0)">Return to dashboard</button></section>`}main.innerHTML+='<footer>TeachAssist · Phase 21 preview · JaneDigitalsPh</footer>'}
 function go(i){location.hash='page-'+i;show(i)}
-modules.forEach((m,i)=>{let b=document.createElement('button');b.textContent=m[1]+'  '+m[0];b.onclick=()=>go(i);nav.appendChild(b)});document.querySelector('#menu').onclick=()=>nav.classList.toggle('open');window.addEventListener('hashchange',()=>show(Number(location.hash.split('-')[1])||0));startOnline();
+modules.forEach((m,i)=>{let b=document.createElement('button');b.textContent=m[1]+'  '+m[0];b.onclick=()=>go(i);nav.appendChild(b)});document.querySelector('#menu').onclick=()=>nav.classList.toggle('open');window.addEventListener('hashchange',()=>show(Number(location.hash.split('-')[1])||0));
 
 
 let onlineClient, activeUser=null, recoveryMode=false;
@@ -213,6 +213,9 @@ new MutationObserver(addPasswordVisibility)
     childList: true,
     subtree: true
   });
+
+ startOnline();
+ 
 </script>
 
 <script src="./license-verifier.js"></script>
