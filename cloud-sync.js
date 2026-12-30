@@ -43,12 +43,11 @@ async function uploadTeachAssistCloudWorkspace(
     throw new Error("Internet connection required.");
   }
 
-  if (
-    typeof encryptedData !== "string" ||
-    !encryptedData.trim()
-  ) {
-    throw new Error("Invalid encrypted workspace.");
-  }
+  
+if (!validateTeachAssistEncryptedWorkspace(encryptedData)) {
+  throw new Error("Invalid encrypted workspace format.");
+}
+
 
   if (
     !Number.isSafeInteger(expectedVersion) ||
@@ -89,7 +88,20 @@ async function uploadTeachAssistCloudWorkspace(
     );
   }
 
-  return data;
+  
+if (
+  data.exists === true &&
+  !validateTeachAssistEncryptedWorkspace(
+    data.encrypted_data
+  )
+) {
+  throw new Error(
+    "Invalid cloud workspace format."
+  );
+}
+
+return data;
+
 }
 
 function validateTeachAssistEncryptedWorkspace(raw) {
