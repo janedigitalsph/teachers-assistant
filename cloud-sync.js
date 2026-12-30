@@ -395,3 +395,47 @@ async function prepareTeachAssistLocalRestore(
 
   return encryptedSnapshot;
 }
+
+async function checkTeachAssistCloudStatus(client, userId) {
+  const cloud = await fetchTeachAssistCloudWorkspace(client);
+
+  const localSync = getTeachAssistSyncState(userId);
+
+  if (!cloud.exists) {
+    return {
+      status: "cloud_empty",
+      cloudVersion: 0,
+      localVersion: localSync?.version ?? 0
+    };
+  }
+
+  if (!localSync) {
+    return {
+      status: "not_synchronized",
+      cloudVersion: cloud.version,
+      localVersion: 0
+    };
+  }
+
+  if (cloud.version > localSync.version) {
+    return {
+      status: "cloud_newer",
+      cloudVersion: cloud.version,
+      localVersion: localSync.version
+    };
+  }
+
+  if (cloud.version < localSync.version) {
+    return {
+      status: "version_mismatch",
+      cloudVersion: cloud.version,
+      localVersion: localSync.version
+    };
+  }
+
+  return {
+    status: "version_matched",
+    cloudVersion: cloud.version,
+    localVersion: localSync.version
+  };
+}
