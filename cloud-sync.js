@@ -254,23 +254,3 @@ async function saveTeachAssistSyncState(
 
   return state;
 }
-
-
-  const snapshotHash =
-    await hashTeachAssistSnapshot(
-      encryptedSnapshot
-    );
-
-  const state = {
-    version: version,
-    snapshotHash: snapshotHash,
-    lastSync: new Date().toISOString()
-  };
-
-  localStorage.setItem(
-    getTeachAssistSyncStorageKey(userId),
-    JSON.stringify(state)
-  );
-
-  return state;
-}
