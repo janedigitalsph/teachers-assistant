@@ -363,3 +363,77 @@ async function validateTeachAssistLocalLicense(userId) {
   }
 }
 
+function showTeachAssistActivation(
+  client,
+  container,
+  onSuccess
+) {
+  container.replaceChildren();
+
+  const panel = document.createElement("div");
+  panel.style.cssText =
+    "max-width:420px;margin:40px auto;padding:24px;";
+
+  const heading = document.createElement("h2");
+  heading.textContent = "Activate TeachAssist";
+
+  const description = document.createElement("p");
+  description.textContent =
+    "Enter your activation key to register this device.";
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.placeholder = "Enter activation key";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.maxLength = 38;
+  input.style.cssText =
+    "width:100%;box-sizing:border-box;margin:12px 0;";
+
+  const button = document.createElement("button");
+  button.textContent = "Activate License";
+  button.style.width = "100%";
+
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+
+  button.onclick = async () => {
+    button.disabled = true;
+    input.disabled = true;
+    status.textContent = "Activating license…";
+
+    try {
+      await activateTeachAssistLicense(
+        client,
+        input.value
+      );
+
+      status.textContent = "Verifying license…";
+
+      await retrieveTeachAssistOfflineLicense(client);
+
+      input.value = "";
+      status.textContent = "Activation successful!";
+
+      await onSuccess();
+
+    } catch (error) {
+      status.textContent =
+        error.message || "Activation failed";
+
+      button.disabled = false;
+      input.disabled = false;
+    }
+  };
+
+  panel.append(
+    heading,
+    description,
+    input,
+    button,
+    status
+  );
+
+  container.append(panel);
+}
+
