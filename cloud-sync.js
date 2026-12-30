@@ -1,4 +1,5 @@
 
+
 "use strict";
 
 // TeachAssist Cloud Synchronization
@@ -23,6 +24,8 @@ async function fetchTeachAssistCloudWorkspace(client) {
 
   if (error) throw new Error(error.message);
 
+    if (error) throw new Error(error.message);
+
   if (!data || data.success !== true) {
     throw new Error(
       data?.details ||
@@ -32,6 +35,32 @@ async function fetchTeachAssistCloudWorkspace(client) {
   }
 
   if (data.exists === true) {
+    if (
+      !validateTeachAssistEncryptedWorkspace(
+        data.encrypted_data
+      )
+    ) {
+      throw new Error("Invalid cloud workspace format.");
+    }
+  } else if (data.exists !== false) {
+    throw new Error("Invalid cloud response.");
+  }
+
+  return data;
+
+  if (data.exists === true) {
+    if (
+      !validateTeachAssistEncryptedWorkspace(
+        data.encrypted_data
+      )
+    ) {
+      throw new Error("Invalid cloud workspace format.");
+    }
+  } else if (data.exists !== false) {
+    throw new Error("Invalid cloud response.");
+  }
+
+    if (data.exists === true) {
     if (
       !validateTeachAssistEncryptedWorkspace(
         data.encrypted_data
