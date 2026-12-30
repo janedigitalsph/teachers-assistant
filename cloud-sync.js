@@ -319,3 +319,35 @@ async function prepareTeachAssistCloudSnapshot(
     encryptedSnapshot
   };
 }
+
+async function decryptTeachAssistCloudSnapshot(
+  encryptedData,
+  sourcePassword
+) {
+  if (
+    !validateTeachAssistEncryptedWorkspace(
+      encryptedData
+    )
+  ) {
+    throw new Error("Invalid cloud workspace format.");
+  }
+
+  if (
+    typeof sourcePassword !== "string" ||
+    sourcePassword.length === 0
+  ) {
+    throw new Error("Workspace password is required.");
+  }
+
+  const encryptedObject = JSON.parse(encryptedData);
+
+  const result = await openVault(
+    encryptedObject,
+    sourcePassword
+  );
+
+  return {
+    workspaceValue: result.value,
+    verified: true
+  };
+}
