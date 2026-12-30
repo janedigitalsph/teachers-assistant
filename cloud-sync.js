@@ -254,3 +254,27 @@ async function saveTeachAssistSyncState(
 
   return state;
 }
+
+async function hasTeachAssistLocalChanges(
+  userId,
+  workspaceSnapshot
+) {
+  if (
+    typeof workspaceSnapshot !== "string" ||
+    !workspaceSnapshot.trim()
+  ) {
+    throw new Error("Invalid local workspace.");
+  }
+
+  const syncState = getTeachAssistSyncState(userId);
+
+  // No previous successful synchronization.
+  if (!syncState) {
+    return true;
+  }
+
+  const currentHash =
+    await hashTeachAssistSnapshot(workspaceSnapshot);
+
+  return currentHash !== syncState.snapshotHash;
+}
