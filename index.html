@@ -202,11 +202,7 @@ let licenseCheckInProgress = false;
 function enterAccount(user) {
   if (
     recoveryMode ||
-    
-rememberTeachAssistAccount(user.id);
-
-activeUser = user.id;
-
+    activeUser === user.id ||
     licenseCheckInProgress
   ) return;
 
@@ -234,10 +230,11 @@ activeUser = user.id;
         recoveryMode
       ) {
         throw new Error("Account session changed");
-      }
+}
 
-      activeUser = user.id;
+rememberTeachAssistAccount(user.id);
 
+activeUser = user.id;
       vaultName =
         'teachersAssistant.v3.encrypted.' + user.id;
 
