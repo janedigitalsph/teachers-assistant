@@ -155,3 +155,56 @@ function validateTeachAssistEncryptedWorkspace(raw) {
     return false;
   }
 }
+
+function getTeachAssistSyncStorageKey(userId) {
+  if (
+    typeof userId !== "string" ||
+    !userId.trim()
+  ) {
+    throw new Error("Invalid account identity.");
+  }
+
+  return "teachassist.sync.v1." + userId;
+}
+
+function getTeachAssistSyncState(userId) {
+  const raw = localStorage.getItem(
+    getTeachAssistSyncStorageKey(userId)
+  );
+
+  if (raw === null) {
+    return null;
+  }
+
+  const state = JSON.parse(raw);
+
+  if (
+    !state ||
+    !Number.isSafeInteger(state.version) ||
+    state.version < 1 ||
+    typeof state.snapshotHash !== "string" ||
+    !/^[a-f0-9]{64}$/.test(state.snapshotHash) ||
+    !Number.isFinite(Date.parse(state.lastSync))
+  ) {
+    throw new Error("Invalid synchronization state.");
+  }
+
+  return state;
+}
+
+async function hashTeachAssistSnapshot(snapshot) {
+  if (typeof snapshot !== "string") {
+    throw new Error("Invalid workspace snapshot.");
+  }
+
+  const bytes = new TextEncoder().encode(snapshot);
+
+  const hash = await crypto.subtle.digest(
+    "SHA-256",
+    bytes
+  );
+
+  return Array.from(new Uint8Array(hash))
+    .map(byte => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
