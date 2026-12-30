@@ -111,27 +111,46 @@ async function verifyOfflineLicense(token) {
       };
     }
 
-    // Check offline validity.
-    if (
-      payload.offline_until &&
-      Date.now() > Date.parse(payload.offline_until)
-    ) {
-      return {
-        valid: false,
-        reason: "Offline license expired"
-      };
-    }
+    
+// Check license validity.
+if (
+  payload.valid !== true ||
+  typeof payload.user_id !== "string" ||
+  typeof payload.device_identifier !== "string"
+) {
+  return {
+    valid: false,
+    reason: "Invalid license details"
+  };
+}
 
-    // Check permanent license expiration, if applicable.
-    if (
-      payload.expires_at &&
-      Date.now() > Date.parse(payload.expires_at)
-    ) {
-      return {
-        valid: false,
-        reason: "License expired"
-      };
-    }
+// Check offline validity.
+const offlineUntil = Date.parse(payload.offline_until);
+
+if (
+  !Number.isFinite(offlineUntil) ||
+  Date.now() >= offlineUntil
+) {
+  return {
+    valid: false,
+    reason: "Offline license expired or invalid"
+  };
+}
+
+// Check license expiration.
+if (payload.expires_at !== null) {
+  const expiresAt = Date.parse(payload.expires_at);
+
+  if (
+    !Number.isFinite(expiresAt) ||
+    Date.now() >= expiresAt
+  ) {
+    return {
+      valid: false,
+      reason: "License expired or invalid"
+    };
+  }
+}
 
     return {
       valid: true,
