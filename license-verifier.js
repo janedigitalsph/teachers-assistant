@@ -229,3 +229,62 @@ async function activateTeachAssistLicense(client, activationKey) {
   };
 }
 
+async function retrieveTeachAssistOfflineLicense(client) {
+  const deviceIdentifier =
+    getTeachAssistDeviceIdentifier();
+
+  const { data: sessionData, error: sessionError } =
+    await client.auth.getSession();
+
+  if (sessionError || !sessionData.session) {
+    throw new Error("Please sign in first");
+  }
+
+  const session = sessionData.session;
+
+  const { data, error } =
+    await client.functions.invoke(
+      "issue-offline-license",
+      {
+        headers: {
+          Authorization: `Bearer ${session.access_token}`
+        },
+        body: {
+          device_identifier: deviceIdentifier
+        }
+      }
+    );
+
+  if (error) {
+    throw error;
+  }
+
+  if (!data || data.valid !== true || !data.token) {
+    throw new Error("Unable to retrieve offline license");
+  }
+
+  const verification =
+    await verifyOfflineLicense(data.token);
+
+  if (!verification.valid) {
+    throw new Error(verification.reason);
+  }
+
+  const payload = verification.payload;
+
+  if (
+    payload.app !== "TeachAssist" ||
+    payload.user_id !== session.user.id ||
+    payload.device_identifier !== deviceIdentifier
+  ) {
+    throw new Error("License identity mismatch");
+  }
+
+  localStorage.setItem(
+    "teachassist.license.v1." + session.user.id,
+    data.token
+  );
+
+  return verification;
+}
+
