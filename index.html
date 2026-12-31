@@ -1510,6 +1510,161 @@ restorePreviewButton.onclick =
 
 document.querySelector("header")
   .appendChild(restorePreviewButton);
+let teachAssistRestoreInProgress = false;
+
+async function executeTeachAssistLiveRestore(
+  passphrase
+) {
+  if (teachAssistRestoreInProgress) {
+    throw new Error(
+      "A restoration is already in progress."
+    );
+  }
+
+  teachAssistRestoreInProgress = true;
+
+  try {
+    const result =
+      await prepareTeachAssistLiveRestore(
+        passphrase
+      );
+
+    const userId = activeUser;
+    const client = onlineClient;
+    const localKey = vaultKey;
+    const localSalt = vaultSalt;
+
+    function verifySession() {
+      if (
+        !navigator.onLine ||
+        locked ||
+        teachAssistOfflineMode ||
+        activeUser !== result.userId ||
+        onlineClient !== client ||
+        vaultKey !== localKey ||
+        vaultSalt !== localSalt ||
+        vaultName !== result.vaultName ||
+        JSON.stringify(data) !==
+          result.backup.workspaceSnapshot
+      ) {
+        throw new Error(
+          "Session or workspace changed. Restore cancelled."
+        );
+      }
+    }
+
+    verifySession();
+
+    if (!result.identical) {
+      const approved = confirm(
+        "RESTORE CLOUD WORKSPACE?\n\n" +
+        "Cloud version: " +
+        result.downloaded.version + "\n\n" +
+        "Your current local records will be replaced " +
+        "with the downloaded cloud records.\n\n" +
+        "Local changes not present in the cloud " +
+        "will no longer appear in your workspace.\n\n" +
+        "An encrypted backup has been created.\n\n" +
+        "Continue with restoration?"
+      );
+
+      if (!approved) {
+        return {
+          success: false,
+          cancelled: true
+        };
+      }
+    }
+
+    await queue;
+
+    verifySession();
+
+    const { data: authData, error } =
+      await client.auth.getUser();
+
+    if (
+      error ||
+      authData?.user?.id !== userId
+    ) {
+      throw new Error(
+        "Account verification failed."
+      );
+    }
+
+    const latestCloud =
+      await fetchTeachAssistCloudWorkspace(
+        client
+      );
+
+    if (
+      latestCloud.exists !== true ||
+      latestCloud.version !==
+        result.downloaded.version ||
+      latestCloud.encrypted_data !==
+        result.downloaded.encryptedSnapshot
+    ) {
+      throw new Error(
+        "Cloud records changed. Restore cancelled."
+      );
+    }
+
+    await queue;
+
+    verifySession();
+
+    const committed =
+      commitTeachAssistLocalRestore(
+        result.prepared,
+        result.backup,
+        userId,
+        vaultName,
+        data
+      );
+
+    let metadataSaved = false;
+
+    if (committed.replaced) {
+      locked = true;
+    }
+
+    try {
+      await saveTeachAssistSyncState(
+        userId,
+        result.downloaded.version,
+        result.downloaded.encryptedSnapshot,
+        result.downloaded.workspaceSnapshot
+      );
+
+      metadataSaved = true;
+
+    } catch {
+      metadataSaved = false;
+    }
+
+    if (committed.replaced) {
+      if (!metadataSaved) {
+        alert(
+          "Records restored, but sync metadata " +
+          "could not be saved. The app will reload."
+        );
+      }
+
+      window.location.reload();
+    }
+
+    return {
+      success: true,
+      replaced: committed.replaced,
+      identical: committed.identical,
+      version: committed.version,
+      metadataSaved: metadataSaved
+    };
+
+  } finally {
+    teachAssistRestoreInProgress = false;
+  }
+}
 
 
 
