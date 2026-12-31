@@ -843,36 +843,160 @@ document.querySelector("header")
     confirmation.type = type;
   };
 
-  dialog.querySelector(
-    "#validateCloudSetup"
-  ).onclick = function () {
-    status.style.color = "#b91c1c";
+  const uploadButton = dialog.querySelector(
+  "#validateCloudSetup"
+);
 
-    if (!validateTeachAssistSyncPassphrase(
-      passphrase.value
-    )) {
-      status.textContent =
-        "Use a passphrase with 16–256 characters.";
-      return;
-    }
+const cancelButton = dialog.querySelector(
+  "#cancelCloudSetup"
+);
+
+uploadButton.textContent = "Encrypt and Upload";
+
+let uploading = false;
+
+dialog.addEventListener("cancel", function (event) {
+  if (uploading) {
+    event.preventDefault();
+  }
+});
+
+uploadButton.onclick = async function () {
+  if (uploading) return;
+
+  status.style.color = "#b91c1c";
+
+  if (!validateTeachAssistSyncPassphrase(
+    passphrase.value
+  )) {
+    status.textContent =
+      "Use a passphrase with 16–256 characters.";
+    return;
+  }
+
+  if (
+    passphrase.value !== confirmation.value
+  ) {
+    status.textContent =
+      "Passphrases do not match.";
+    return;
+  }
+
+  if (
+    locked ||
+    !vaultKey ||
+    !onlineClient ||
+    !navigator.onLine ||
+    teachAssistOfflineMode
+  ) {
+    status.textContent =
+      "Unlock your workspace and connect to the internet.";
+    return;
+  }
+
+  const approved = window.confirm(
+    "Upload an encrypted copy of your current " +
+    "teacher records to cloud storage?\n\n" +
+    "Your local records will not be replaced."
+  );
+
+  if (!approved) return;
+
+  uploading = true;
+
+  uploadButton.disabled = true;
+  cancelButton.disabled = true;
+  passphrase.disabled = true;
+  confirmation.disabled = true;
+
+  const showPassword = dialog.querySelector(
+    "#showCloudPassphrase"
+  );
+
+  showPassword.disabled = true;
+  showPassword.checked = false;
+
+  passphrase.type = "password";
+  confirmation.type = "password";
+
+  status.style.color = "#2563eb";
+
+  status.textContent =
+    "Encrypting and uploading workspace. Please wait...";
+
+  try {
+    const currentUser = activeUser;
+    const currentClient = onlineClient;
+
+    await queue;
 
     if (
-      passphrase.value !== confirmation.value
+      locked ||
+      activeUser !== currentUser ||
+      onlineClient !== currentClient ||
+      teachAssistOfflineMode
     ) {
-      status.textContent =
-        "Passphrases do not match.";
-      return;
+      throw new Error("Workspace session changed.");
     }
+
+    const snapshot = JSON.parse(
+      JSON.stringify(data)
+    );
+
+    const result =
+      await initializeTeachAssistCloudWorkspace(
+        currentClient,
+        currentUser,
+        snapshot,
+        passphrase.value
+      );
+
+    if (
+      result.success !== true ||
+      result.verified !== true
+    ) {
+      throw new Error(
+        "Cloud upload could not be verified."
+      );
+    }
+
+    passphrase.value = "";
+    confirmation.value = "";
 
     status.style.color = "#15803d";
 
     status.textContent =
-      "Passphrase validation passed. No upload performed.";
-  };
+      "Cloud upload successful! " +
+      "Verified cloud version: " +
+      result.version +
+      (result.metadataSaved
+        ? ". Local sync metadata saved."
+        : ". Warning: Local sync metadata was not saved.");
 
-  dialog.querySelector(
-    "#cancelCloudSetup"
-  ).onclick = function () {
+    uploadButton.textContent = "Upload Complete";
+
+    cancelButton.textContent = "Close";
+
+  } catch (error) {
+    status.style.color = "#b91c1c";
+
+    status.textContent =
+      error.message +
+      " Check cloud status before retrying.";
+
+    uploadButton.textContent = "Encrypt and Upload";
+
+    uploadButton.disabled = false;
+    passphrase.disabled = false;
+    confirmation.disabled = false;
+    showPassword.disabled = false;
+
+  } finally {
+    uploading = false;
+    cancelButton.disabled = false;
+  }
+};
+.onclick = function () {
     dialog.close();
   };
 
