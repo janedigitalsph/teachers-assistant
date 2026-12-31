@@ -1047,5 +1047,155 @@ async function createTeachAssistRestoreBackup(
     createdAt: new Date().toISOString()
   };
 }
+function commitTeachAssistLocalRestore(
+  prepared,
+  backup,
+  currentUserId,
+  currentVaultName,
+  currentWorkspace
+) {
+  if (
+    !prepared ||
+    prepared.success !== true ||
+    prepared.verified !== true
+  ) {
+    throw new Error("Restoration is not verified.");
+  }
+
+  if (
+    !backup ||
+    backup.success !== true ||
+    backup.verified !== true
+  ) {
+    throw new Error("Verified backup is required.");
+  }
+
+  if (
+    !currentUserId ||
+    prepared.userId !== currentUserId ||
+    backup.userId !== currentUserId
+  ) {
+    throw new Error("Account mismatch.");
+  }
+
+  if (
+    !currentVaultName ||
+    backup.vaultName !== currentVaultName
+  ) {
+    throw new Error("Local vault mismatch.");
+  }
+
+  if (
+    JSON.stringify(currentWorkspace) !==
+    backup.workspaceSnapshot
+  ) {
+    throw new Error(
+      "Current workspace has changed."
+    );
+  }
+
+  if (!validateTeachAssistEncryptedWorkspace(
+    prepared.encryptedSnapshot
+  )) {
+    throw new Error(
+      "Invalid restoration data."
+    );
+  }
+
+  const existingBackup =
+    localStorage.getItem(backup.backupKey);
+
+  if (
+    !existingBackup ||
+    existingBackup !== backup.originalEncrypted
+  ) {
+    throw new Error(
+      "Backup is missing or damaged."
+    );
+  }
+
+  const currentEncrypted =
+    localStorage.getItem(currentVaultName);
+
+  if (
+    currentEncrypted !== backup.originalEncrypted
+  ) {
+    throw new Error(
+      "Local vault changed. Restoration cancelled."
+    );
+  }
+
+  if (
+    prepared.workspaceSnapshot ===
+    backup.workspaceSnapshot
+  ) {
+    return {
+      success: true,
+      replaced: false,
+      identical: true,
+      version: prepared.version
+    };
+  }
+
+  let written = false;
+
+  try {
+    localStorage.setItem(
+      currentVaultName,
+      prepared.encryptedSnapshot
+    );
+
+    written = true;
+
+    const confirmed =
+      localStorage.getItem(currentVaultName);
+
+    if (
+      confirmed !== prepared.encryptedSnapshot
+    ) {
+      throw new Error(
+        "Restoration verification failed."
+      );
+    }
+
+    return {
+      success: true,
+      replaced: true,
+      identical: false,
+      version: prepared.version,
+      backupKey: backup.backupKey,
+      reloadRequired: true
+    };
+
+  } catch (error) {
+    if (written) {
+      try {
+        localStorage.setItem(
+          currentVaultName,
+          existingBackup
+        );
+
+        if (
+          localStorage.getItem(currentVaultName) !==
+          existingBackup
+        ) {
+          throw new Error(
+            "Rollback verification failed."
+          );
+        }
+      } catch {
+        throw new Error(
+          "Automatic rollback failed. " +
+          "Keep your encrypted backup and " +
+          "do not continue editing."
+        );
+      }
+    }
+
+    throw new Error(
+      "Restoration failed: " + error.message
+    );
+  }
+}
 
 
