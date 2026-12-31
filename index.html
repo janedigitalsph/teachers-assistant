@@ -1857,6 +1857,152 @@ cloudRestoreButton.onclick =
 
 document.querySelector("header")
   .appendChild(cloudRestoreButton);
+let teachAssistCloudUpdateInProgress = false;
+
+async function executeTeachAssistCloudUpdate(
+  passphrase
+) {
+  if (
+    teachAssistCloudUpdateInProgress ||
+    teachAssistRestoreInProgress
+  ) {
+    throw new Error(
+      "Another synchronization operation is in progress."
+    );
+  }
+
+  if (
+    !navigator.onLine ||
+    !onlineClient ||
+    locked ||
+    teachAssistOfflineMode ||
+    !activeUser ||
+    !vaultKey
+  ) {
+    throw new Error(
+      "Log in online and unlock your workspace first."
+    );
+  }
+
+  teachAssistCloudUpdateInProgress = true;
+
+  try {
+    const userId = activeUser;
+    const client = onlineClient;
+    const localKey = vaultKey;
+    const localSalt = vaultSalt;
+    const localVaultName = vaultName;
+
+    await queue;
+
+    const currentSnapshot =
+      JSON.stringify(data);
+
+    function verifySession() {
+      if (
+        !navigator.onLine ||
+        locked ||
+        teachAssistOfflineMode ||
+        activeUser !== userId ||
+        onlineClient !== client ||
+        vaultKey !== localKey ||
+        vaultSalt !== localSalt ||
+        vaultName !== localVaultName ||
+        JSON.stringify(data) !== currentSnapshot
+      ) {
+        throw new Error(
+          "Session or workspace changed. " +
+          "Synchronization cancelled."
+        );
+      }
+    }
+
+    verifySession();
+
+    const savedEncrypted =
+      localStorage.getItem(localVaultName);
+
+    if (
+      !validateTeachAssistEncryptedWorkspace(
+        savedEncrypted
+      )
+    ) {
+      throw new Error(
+        "Valid saved local workspace not found."
+      );
+    }
+
+    const saved = JSON.parse(savedEncrypted);
+
+    function decodeBase64(value) {
+      return Uint8Array.from(
+        atob(value),
+        character => character.charCodeAt(0)
+      );
+    }
+
+    const decrypted =
+      await crypto.subtle.decrypt(
+        {
+          name: "AES-GCM",
+          iv: decodeBase64(saved.iv)
+        },
+        localKey,
+        decodeBase64(saved.cipher)
+      );
+
+    const savedSnapshot =
+      JSON.stringify(
+        JSON.parse(
+          new TextDecoder().decode(decrypted)
+        )
+      );
+
+    if (savedSnapshot !== currentSnapshot) {
+      throw new Error(
+        "Local records are not fully saved."
+      );
+    }
+
+    verifySession();
+
+    if (
+      localStorage.getItem(localVaultName) !==
+      savedEncrypted
+    ) {
+      throw new Error(
+        "Saved workspace changed. Upload cancelled."
+      );
+    }
+
+    const result =
+      await updateTeachAssistCloudWorkspace(
+        client,
+        userId,
+        JSON.parse(currentSnapshot),
+        passphrase
+      );
+
+    const sessionUnchanged =
+      activeUser === userId &&
+      onlineClient === client &&
+      vaultKey === localKey &&
+      vaultSalt === localSalt &&
+      vaultName === localVaultName &&
+      !locked;
+
+    return {
+      ...result,
+      sessionUnchanged: sessionUnchanged,
+      localChangedDuringSync:
+        !sessionUnchanged ||
+        JSON.stringify(data) !== currentSnapshot
+    };
+
+  } finally {
+    teachAssistCloudUpdateInProgress = false;
+  }
+}
 
 
 
