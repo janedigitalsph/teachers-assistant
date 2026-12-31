@@ -1664,7 +1664,200 @@ async function executeTeachAssistLiveRestore(
   } finally {
     teachAssistRestoreInProgress = false;
   }
+}function showTeachAssistCloudRestore() {
+  if (
+    !navigator.onLine ||
+    !onlineClient ||
+    locked ||
+    teachAssistOfflineMode
+  ) {
+    alert(
+      "Log in online and unlock your workspace first."
+    );
+    return;
+  }
+
+  const dialog = document.createElement("dialog");
+
+  dialog.style.width = "90%";
+  dialog.style.maxWidth = "420px";
+  dialog.style.padding = "24px";
+  dialog.style.borderRadius = "16px";
+
+  const heading = document.createElement("h3");
+  heading.textContent = "Restore Cloud Workspace";
+
+  const description = document.createElement("p");
+  description.textContent =
+    "Restore your encrypted cloud records to this device. " +
+    "An encrypted backup will be created before replacement.";
+
+  const warning = document.createElement("p");
+  warning.textContent =
+    "Important: Export a fresh encrypted backup and " +
+    "close all other TeachAssist tabs before continuing.";
+
+  const password = document.createElement("input");
+  password.type = "password";
+  password.placeholder = "Enter sync passphrase";
+  password.autocomplete = "off";
+  password.style.width = "100%";
+  password.style.boxSizing = "border-box";
+
+  const showLabel = document.createElement("label");
+  const showPassword = document.createElement("input");
+
+  showPassword.type = "checkbox";
+
+  showPassword.onchange = function () {
+    password.type =
+      showPassword.checked ? "text" : "password";
+  };
+
+  showLabel.append(
+    showPassword,
+    " Show passphrase"
+  );
+
+  const backupLabel = document.createElement("label");
+  const backupConfirmed = document.createElement("input");
+
+  backupConfirmed.type = "checkbox";
+
+  backupLabel.style.display = "block";
+  backupLabel.style.marginTop = "12px";
+
+  backupLabel.append(
+    backupConfirmed,
+    " I exported a fresh encrypted backup and closed other TeachAssist tabs."
+  );
+
+  const status = document.createElement("p");
+  status.style.whiteSpace = "pre-wrap";
+
+  const restoreButton = document.createElement("button");
+  restoreButton.textContent = "Restore Workspace";
+  restoreButton.disabled = true;
+
+  const closeButton = document.createElement("button");
+  closeButton.textContent = "Cancel";
+
+  let busy = false;
+
+  backupConfirmed.onchange = function () {
+    restoreButton.disabled =
+      busy || !backupConfirmed.checked;
+  };
+
+  restoreButton.onclick = async function () {
+    if (busy || !backupConfirmed.checked) return;
+
+    if (!validateTeachAssistSyncPassphrase(
+      password.value
+    )) {
+      status.textContent = "Invalid sync passphrase.";
+      return;
+    }
+
+    busy = true;
+
+    restoreButton.disabled = true;
+    closeButton.disabled = true;
+    password.disabled = true;
+    showPassword.disabled = true;
+    backupConfirmed.disabled = true;
+
+    status.textContent =
+      "Verifying cloud records and local backup...";
+
+    try {
+      const result =
+        await executeTeachAssistLiveRestore(
+          password.value
+        );
+
+      if (result.cancelled) {
+        status.textContent =
+          "Restoration cancelled. No records replaced.";
+        return;
+      }
+
+      if (result.identical) {
+        status.textContent =
+          "WORKSPACE VERIFIED\n\n" +
+          "Local and cloud records: MATCH\n" +
+          "Cloud version: " + result.version + "\n" +
+          "Sync metadata: " +
+          (result.metadataSaved ? "SAVED" : "NOT SAVED") +
+          "\n\nNo replacement was necessary.";
+      } else if (result.replaced) {
+        status.textContent =
+          "Restoration successful. Reloading...";
+      }
+
+    } catch (error) {
+      status.textContent =
+        "RESTORATION ERROR\n\n" +
+        error.message;
+
+    } finally {
+      password.value = "";
+      password.type = "password";
+      showPassword.checked = false;
+
+      if (!locked) {
+        busy = false;
+        closeButton.disabled = false;
+        password.disabled = false;
+        showPassword.disabled = false;
+        backupConfirmed.disabled = false;
+        restoreButton.disabled =
+          !backupConfirmed.checked;
+      }
+    }
+  };
+
+  closeButton.onclick = function () {
+    if (!busy) dialog.close();
+  };
+
+  dialog.addEventListener("cancel", function (event) {
+    if (busy) event.preventDefault();
+  });
+
+  dialog.addEventListener("close", function () {
+    password.value = "";
+    dialog.remove();
+  });
+
+  dialog.append(
+    heading,
+    description,
+    warning,
+    password,
+    showLabel,
+    backupLabel,
+    status,
+    restoreButton,
+    closeButton
+  );
+
+  document.body.appendChild(dialog);
+  dialog.showModal();
 }
+
+const cloudRestoreButton =
+  document.createElement("button");
+
+cloudRestoreButton.textContent =
+  "Restore Cloud Workspace";
+
+cloudRestoreButton.onclick =
+  showTeachAssistCloudRestore;
+
+document.querySelector("header")
+  .appendChild(cloudRestoreButton);
+
 
 
 
