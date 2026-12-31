@@ -728,7 +728,175 @@ actualWorkspaceTestButton.onclick =
   runActualWorkspaceTest;
 
 document.querySelector("header")
-  .appendChild(actualWorkspaceTestButton);
+  .appendChild(actualWorkspaceTestButton);function showInitialCloudSetup() {
+  if (
+    locked ||
+    !onlineClient ||
+    !navigator.onLine ||
+    teachAssistOfflineMode
+  ) {
+    alert("Log in online and unlock your workspace first.");
+    return;
+  }
+
+  if (document.getElementById("cloudSetupDialog")) {
+    return;
+  }
+
+  const dialog = document.createElement("dialog");
+
+  dialog.id = "cloudSetupDialog";
+
+  dialog.style.cssText = `
+    width: 90%;
+    max-width: 420px;
+    padding: 24px;
+    border: 1px solid #dbe2ea;
+    border-radius: 16px;
+    background: #ffffff;
+    color: #1e293b;
+    box-sizing: border-box;
+  `;
+
+  dialog.innerHTML = `
+    <h2>Set Up Cloud Sync</h2>
+
+    <p>Create a separate sync passphrase to protect
+    your encrypted cloud records.</p>
+
+    <label for="cloudPassphrase">
+      Sync passphrase
+    </label>
+
+    <input
+      id="cloudPassphrase"
+      type="password"
+      autocomplete="new-password"
+      maxlength="256"
+      style="width:100%;box-sizing:border-box;
+      padding:12px;margin:8px 0 16px;"
+      placeholder="At least 16 characters"
+    >
+
+    <label for="cloudPassphraseConfirm">
+      Confirm sync passphrase
+    </label>
+
+    <input
+      id="cloudPassphraseConfirm"
+      type="password"
+      autocomplete="new-password"
+      maxlength="256"
+      style="width:100%;box-sizing:border-box;
+      padding:12px;margin:8px 0;"
+      placeholder="Re-enter passphrase"
+    >
+
+    <p>
+      <label>
+        <input type="checkbox" id="showCloudPassphrase">
+        Show passphrase
+      </label>
+    </p>
+
+    <p style="font-size:13px;color:#92400e;">
+      Keep your passphrase somewhere safe.
+      Cloud passphrase recovery is not yet available.
+    </p>
+
+    <p id="cloudSetupStatus"
+       role="status"
+       style="font-size:14px;">
+    </p>
+
+    <button id="validateCloudSetup" type="button">
+      Validate Passphrase
+    </button>
+
+    <button id="cancelCloudSetup" type="button">
+      Cancel
+    </button>
+  `;
+
+  document.body.appendChild(dialog);
+
+  const passphrase = dialog.querySelector(
+    "#cloudPassphrase"
+  );
+
+  const confirmation = dialog.querySelector(
+    "#cloudPassphraseConfirm"
+  );
+
+  const status = dialog.querySelector(
+    "#cloudSetupStatus"
+  );
+
+  dialog.querySelector(
+    "#showCloudPassphrase"
+  ).onchange = function () {
+    const type = this.checked
+      ? "text"
+      : "password";
+
+    passphrase.type = type;
+    confirmation.type = type;
+  };
+
+  dialog.querySelector(
+    "#validateCloudSetup"
+  ).onclick = function () {
+    status.style.color = "#b91c1c";
+
+    if (!validateTeachAssistSyncPassphrase(
+      passphrase.value
+    )) {
+      status.textContent =
+        "Use a passphrase with 16–256 characters.";
+      return;
+    }
+
+    if (
+      passphrase.value !== confirmation.value
+    ) {
+      status.textContent =
+        "Passphrases do not match.";
+      return;
+    }
+
+    status.style.color = "#15803d";
+
+    status.textContent =
+      "Passphrase validation passed. No upload performed.";
+  };
+
+  dialog.querySelector(
+    "#cancelCloudSetup"
+  ).onclick = function () {
+    dialog.close();
+  };
+
+  dialog.addEventListener("close", function () {
+    passphrase.value = "";
+    confirmation.value = "";
+    dialog.remove();
+  });
+
+  dialog.showModal();
+}
+
+const initialCloudSetupButton =
+  document.createElement("button");
+
+initialCloudSetupButton.textContent =
+  "Set Up Cloud Sync";
+
+initialCloudSetupButton.onclick =
+  showInitialCloudSetup;
+
+document.querySelector("header")
+  .appendChild(initialCloudSetupButton);
+
 
 </script>
 
