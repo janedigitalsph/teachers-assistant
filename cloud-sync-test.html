@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1">
+  <title>TeachAssist Cloud Sync Test</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f7fa;
+      padding: 20px;
+      color: #243247;
+    }
+
+    main {
+      max-width: 700px;
+      margin: auto;
+      background: white;
+      padding: 24px;
+      border-radius: 16px;
+    }
+
+    button {
+      background: #2563eb;
+      color: white;
+      border: none;
+      padding: 14px 20px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .pass { color: #15803d; }
+    .fail { color: #dc2626; }
+
+    #results {
+      line-height: 1.8;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+
+<body>
+<main>
+  <h1>TeachAssist</h1>
+  <h2>Cloud Sync Validation Test</h2>
+
+  <p>Safe testing using sample data only.</p>
+
+  <button onclick="runTests()">
+    Run Validation Tests
+  </button>
+
+  <div id="results"></div>
+</main>
+
+<script src="./cloud-sync.js"></script>
+
+<script>
+function runTests() {
+  const results = document.getElementById("results");
+  results.replaceChildren();
+
+  let passed = 0;
+  let failed = 0;
+
+  function test(name, callback) {
+    const row = document.createElement("p");
+
+    try {
+      if (callback() === true) {
+        passed++;
+        row.className = "pass";
+        row.textContent = "PASS: " + name;
+      } else {
+        throw new Error("Unexpected result");
+      }
+    } catch (error) {
+      failed++;
+      row.className = "fail";
+      row.textContent =
+        "FAIL: " + name + " — " + error.message;
+    }
+
+    results.appendChild(row);
+  }
+
+  const sample = {
+    version: 1,
+    salt: btoa("a".repeat(16)),
+    iv: btoa("b".repeat(12)),
+    cipher: btoa("c".repeat(32))
+  };
+
+  test("Cloud sync module loaded", () =>
+    typeof validateTeachAssistEncryptedWorkspace
+      === "function"
+  );
+
+  test("Valid workspace structure accepted", () =>
+    validateTeachAssistEncryptedWorkspace(
+      JSON.stringify(sample)
+    ) === true
+  );
+
+  test("Plaintext rejected", () =>
+    validateTeachAssistEncryptedWorkspace(
+      "Unencrypted teacher records"
+    ) === false
+  );
+
+  test("Empty data rejected", () =>
+    validateTeachAssistEncryptedWorkspace("")
+      === false
+  );
+
+  test("Invalid JSON rejected", () =>
+    validateTeachAssistEncryptedWorkspace("{invalid")
+      === false
+  );
+
+  test("Invalid version rejected", () =>
+    validateTeachAssistEncryptedWorkspace(
+      JSON.stringify({...sample, version: 99})
+    ) === false
+  );
+
+  test("Invalid salt rejected", () =>
+    validateTeachAssistEncryptedWorkspace(
+      JSON.stringify({...sample, salt: btoa("abc")})
+    ) === false
+  );
+
+  test("Invalid IV rejected", () =>
+    validateTeachAssistEncryptedWorkspace(
+      JSON.stringify({...sample, iv: btoa("abc")})
+    ) === false
+  );
+
+  test("Invalid cipher length rejected", () =>
+    validateTeachAssistEncryptedWorkspace(
+      JSON.stringify({...sample, cipher: btoa("abc")})
+    ) === false
+  );
+
+  test("Unexpected fields rejected", () =>
+    validateTeachAssistEncryptedWorkspace(
+      JSON.stringify({...sample, extra: "test"})
+    ) === false
+  );
+
+  const summary = document.createElement("h3");
+  summary.textContent =
+    "Passed: " + passed + " | Failed: " + failed;
+
+  summary.className = failed === 0 ? "pass" : "fail";
+  results.appendChild(summary);
+}
+</script>
+</body>
+</html>
