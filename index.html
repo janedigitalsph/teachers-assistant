@@ -2226,6 +2226,209 @@ cloudUpdateButton.onclick =
 document.querySelector("header")
   .appendChild(cloudUpdateButton);
 
+async function getTeachAssistUnifiedSyncStatus() {
+
+  const status = {
+    state: "unknown",
+    online: navigator.onLine,
+    localVersion: null,
+    cloudVersion: null,
+    localChanges: null,
+    lastSync: null,
+    message: ""
+  };
+
+  if (locked || !activeUser || !vaultKey) {
+    return {
+      ...status,
+      state: "locked",
+      message: "Unlock your workspace first."
+    };
+  }
+
+  const userId = activeUser;
+  const client = onlineClient;
+  const localKey = vaultKey;
+  const localVaultName = vaultName;
+
+  try {
+
+    await queue;
+
+    const snapshot = JSON.stringify(data);
+
+    function verifySession() {
+      if (
+        locked ||
+        activeUser !== userId ||
+        onlineClient !== client ||
+        vaultKey !== localKey ||
+        vaultName !== localVaultName ||
+        JSON.stringify(data) !== snapshot
+      ) {
+        throw new Error(
+          "Workspace changed during status check."
+        );
+      }
+    }
+
+    verifySession();
+
+    const localState =
+      getTeachAssistSyncState(userId);
+
+    if (localState) {
+
+      status.localVersion =
+        localState.version;
+
+      status.lastSync =
+        localState.lastSync;
+
+      const currentHash =
+        await hashTeachAssistSnapshot(snapshot);
+
+      status.localChanges =
+        currentHash !== localState.snapshotHash;
+    }
+
+    verifySession();
+
+    if (
+      !navigator.onLine ||
+      teachAssistOfflineMode ||
+      !client
+    ) {
+      return {
+        ...status,
+        online: navigator.onLine,
+        state: "offline",
+        message:
+          "Online synchronization is unavailable."
+      };
+    }
+
+    const {
+      data: authData,
+      error: authError
+    } = await client.auth.getUser();
+
+    if (
+      authError ||
+      authData?.user?.id !== userId
+    ) {
+      throw new Error(
+        "Account session could not be verified."
+      );
+    }
+
+    verifySession();
+
+    const cloud =
+      await fetchTeachAssistCloudWorkspace(client);
+
+    verifySession();
+
+    if (cloud.exists !== true) {
+
+      status.cloudVersion = 0;
+
+      if (localState) {
+        return {
+          ...status,
+          state: "verification_required",
+          message:
+            "Previous cloud workspace not found."
+        };
+      }
+
+      return {
+        ...status,
+        state: "not_configured",
+        message:
+          "Cloud synchronization is not configured."
+      };
+    }
+
+    if (
+      !Number.isSafeInteger(cloud.version) ||
+      cloud.version < 1
+    ) {
+      throw new Error(
+        "Invalid cloud workspace version."
+      );
+    }
+
+    status.cloudVersion = cloud.version;
+
+    if (
+      !localState ||
+      !Number.isSafeInteger(localState.version) ||
+      localState.version < 1
+    ) {
+      return {
+        ...status,
+        state: "verification_required",
+        message:
+          "Verify the cloud workspace first."
+      };
+    }
+
+    if (cloud.version < localState.version) {
+      return {
+        ...status,
+        state: "verification_required",
+        message:
+          "Cloud version is older than the local baseline."
+      };
+    }
+
+    if (cloud.version > localState.version) {
+
+      if (status.localChanges) {
+        return {
+          ...status,
+          state: "conflict",
+          message:
+            "Local and cloud records have both changed."
+        };
+      }
+
+      return {
+        ...status,
+        state: "cloud_newer",
+        message:
+          "Newer cloud records are available."
+      };
+    }
+
+    if (status.localChanges) {
+      return {
+        ...status,
+        state: "local_changes",
+        message:
+          "Local changes are waiting to be uploaded."
+      };
+    }
+
+    return {
+      ...status,
+      state: "synchronized",
+      message:
+        "Versions match and no local changes detected."
+    };
+
+  } catch (error) {
+
+    return {
+      ...status,
+      online: navigator.onLine,
+      state: "error",
+      message: error.message
+    };
+  }
+}
+
 
 
 
