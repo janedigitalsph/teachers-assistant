@@ -996,9 +996,11 @@ uploadButton.onclick = async function () {
     cancelButton.disabled = false;
   }
 };
-.onclick = function () {
+cancelButton.onclick = function () {
+  if (!uploading) {
     dialog.close();
-  };
+  }
+};
 
   dialog.addEventListener("close", function () {
     passphrase.value = "";
