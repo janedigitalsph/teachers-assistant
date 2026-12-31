@@ -1257,6 +1257,108 @@ cloudDownloadTestButton.onclick =
 
 document.querySelector("header")
   .appendChild(cloudDownloadTestButton);
+async function prepareTeachAssistLiveRestore(
+  passphrase
+) {
+  if (
+    !navigator.onLine ||
+    !onlineClient ||
+    locked ||
+    teachAssistOfflineMode ||
+    !vaultKey ||
+    !activeUser
+  ) {
+    throw new Error(
+      "Log in online and unlock your workspace first."
+    );
+  }
+
+  const userId = activeUser;
+  const client = onlineClient;
+  const localKey = vaultKey;
+  const localSalt = vaultSalt;
+  const localVaultName = vaultName;
+
+  await queue;
+
+  const currentSnapshot =
+    JSON.stringify(data);
+
+  function verifyCurrentSession() {
+    if (
+      locked ||
+      teachAssistOfflineMode ||
+      !navigator.onLine ||
+      activeUser !== userId ||
+      onlineClient !== client ||
+      vaultKey !== localKey ||
+      vaultSalt !== localSalt ||
+      vaultName !== localVaultName ||
+      JSON.stringify(data) !== currentSnapshot
+    ) {
+      throw new Error(
+        "Workspace or session changed. Restore cancelled."
+      );
+    }
+  }
+
+  verifyCurrentSession();
+
+  const downloaded =
+    await downloadTeachAssistCloudWorkspace(
+      client,
+      userId,
+      passphrase
+    );
+
+  verifyCurrentSession();
+
+  const prepared =
+    await prepareTeachAssistVerifiedRestore(
+      downloaded,
+      localKey,
+      localSalt
+    );
+
+  verifyCurrentSession();
+
+  const backup =
+    await createTeachAssistRestoreBackup(
+      userId,
+      localVaultName,
+      localKey,
+      JSON.parse(currentSnapshot)
+    );
+
+  verifyCurrentSession();
+
+  const { data: authData, error } =
+    await client.auth.getUser();
+
+  if (
+    error ||
+    authData?.user?.id !== userId
+  ) {
+    throw new Error(
+      "Account verification failed."
+    );
+  }
+
+  verifyCurrentSession();
+
+  return {
+    success: true,
+    verified: true,
+    downloaded: downloaded,
+    prepared: prepared,
+    backup: backup,
+    userId: userId,
+    vaultName: localVaultName,
+    identical:
+      prepared.workspaceSnapshot ===
+      currentSnapshot
+  };
+}
 
 
 
