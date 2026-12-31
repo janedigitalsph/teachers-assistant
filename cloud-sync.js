@@ -434,4 +434,179 @@ async function checkTeachAssistCloudStatus(client, userId) {
     cloudVersion: cloud.version,
     localVersion: localSync.version
   };
+}/* Independent Cloud Sync Encryption */
+
+function validateTeachAssistSyncPassphrase(passphrase) {
+  return typeof passphrase === "string" &&
+    passphrase.length >= 16 &&
+    passphrase.length <= 256 &&
+    passphrase.trim().length >= 16;
 }
+
+async function deriveTeachAssistSyncKey(passphrase, salt) {
+  if (!validateTeachAssistSyncPassphrase(passphrase)) {
+    throw new Error(
+      "Sync passphrase must contain 16–256 characters."
+    );
+  }
+
+  if (!(salt instanceof Uint8Array) ||
+      salt.length !== 16) {
+    throw new Error("Invalid encryption salt.");
+  }
+
+  const encoder = new TextEncoder();
+
+  const baseKey = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(passphrase),
+    "PBKDF2",
+    false,
+    ["deriveKey"]
+  );
+
+  return await crypto.subtle.deriveKey(
+    {
+      name: "PBKDF2",
+      salt: salt,
+      iterations: 600000,
+      hash: "SHA-256"
+    },
+    baseKey,
+    {
+      name: "AES-GCM",
+      length: 256
+    },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+async function encryptTeachAssistSyncWorkspace(
+  workspace,
+  passphrase
+) {
+  if (!workspace ||
+      typeof workspace !== "object" ||
+      !workspace.profile ||
+      typeof workspace.year !== "string" ||
+      !["1", "2", "3"].includes(String(workspace.term)) ||
+      !Array.isArray(workspace.learners)) {
+    throw new Error("Invalid workspace.");
+  }
+
+  const salt = crypto.getRandomValues(
+    new Uint8Array(16)
+  );
+
+  const iv = crypto.getRandomValues(
+    new Uint8Array(12)
+  );
+
+  const key = await deriveTeachAssistSyncKey(
+    passphrase,
+    salt
+  );
+
+  const snapshot = JSON.stringify(workspace);
+
+  const encrypted = await crypto.subtle.encrypt(
+    {
+      name: "AES-GCM",
+      iv: iv
+    },
+    key,
+    new TextEncoder().encode(snapshot)
+  );
+
+  function encodeBase64(bytes) {
+    let binary = "";
+
+    for (const byte of bytes) {
+      binary += String.fromCharCode(byte);
+    }
+
+    return btoa(binary);
+  }
+
+  const encryptedSnapshot = JSON.stringify({
+    version: 1,
+    salt: encodeBase64(salt),
+    iv: encodeBase64(iv),
+    cipher: encodeBase64(
+      new Uint8Array(encrypted)
+    )
+  });
+
+  if (!validateTeachAssistEncryptedWorkspace(
+    encryptedSnapshot
+  )) {
+    throw new Error("Invalid encrypted snapshot.");
+  }
+
+  return {
+    workspaceSnapshot: snapshot,
+    encryptedSnapshot: encryptedSnapshot
+  };
+}
+
+async function decryptTeachAssistSyncWorkspace(
+  encryptedSnapshot,
+  passphrase
+) {
+  if (!validateTeachAssistEncryptedWorkspace(
+    encryptedSnapshot
+  )) {
+    throw new Error("Invalid encrypted workspace.");
+  }
+
+  const encrypted = JSON.parse(encryptedSnapshot);
+
+  function decodeBase64(value) {
+    return Uint8Array.from(
+      atob(value),
+      character => character.charCodeAt(0)
+    );
+  }
+
+  const salt = decodeBase64(encrypted.salt);
+  const iv = decodeBase64(encrypted.iv);
+  const cipher = decodeBase64(encrypted.cipher);
+
+  const key = await deriveTeachAssistSyncKey(
+    passphrase,
+    salt
+  );
+
+  let decrypted;
+
+  try {
+    decrypted = await crypto.subtle.decrypt(
+      {
+        name: "AES-GCM",
+        iv: iv
+      },
+      key,
+      cipher
+    );
+  } catch {
+    throw new Error(
+      "Incorrect sync passphrase or damaged cloud data."
+    );
+  }
+
+  const workspace = JSON.parse(
+    new TextDecoder().decode(decrypted)
+  );
+
+  if (!workspace ||
+      !workspace.profile ||
+      typeof workspace.year !== "string" ||
+      !["1", "2", "3"].includes(String(workspace.term)) ||
+      !Array.isArray(workspace.learners)) {
+    throw new Error("Invalid decrypted workspace.");
+  }
+
+  return workspace;
+}
+
