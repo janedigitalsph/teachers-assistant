@@ -1515,9 +1515,12 @@ let teachAssistRestoreInProgress = false;
 async function executeTeachAssistLiveRestore(
   passphrase
 ) {
-  if (teachAssistRestoreInProgress) {
+  if (
+    teachAssistRestoreInProgress ||
+    teachAssistCloudUpdateInProgress
+  ) {
     throw new Error(
-      "A restoration is already in progress."
+      "Another synchronization operation is in progress."
     );
   }
 
