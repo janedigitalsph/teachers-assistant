@@ -803,5 +803,137 @@ async function downloadTeachAssistCloudWorkspace(
     encryptedSnapshot: cloud.encrypted_data,
     snapshotHash: snapshotHash
   };
+}async function prepareTeachAssistVerifiedRestore(
+  downloaded,
+  localKey,
+  localSalt
+) {
+  if (
+    !downloaded ||
+    downloaded.success !== true ||
+    downloaded.verified !== true
+  ) {
+    throw new Error(
+      "Cloud workspace has not been verified."
+    );
+  }
+
+  if (!localKey) {
+    throw new Error("Local vault key unavailable.");
+  }
+
+  if (
+    !(localSalt instanceof Uint8Array) ||
+    localSalt.length !== 16
+  ) {
+    throw new Error("Invalid local vault salt.");
+  }
+
+  const workspace = downloaded.workspace;
+
+  if (
+    !workspace ||
+    !workspace.profile ||
+    typeof workspace.year !== "string" ||
+    !["1", "2", "3"].includes(
+      String(workspace.term)
+    ) ||
+    !Array.isArray(workspace.learners)
+  ) {
+    throw new Error("Invalid workspace structure.");
+  }
+
+  const originalSnapshot =
+    JSON.stringify(workspace);
+
+  const originalHash =
+    await hashTeachAssistSnapshot(
+      originalSnapshot
+    );
+
+  if (
+    originalHash !== downloaded.snapshotHash ||
+    originalSnapshot !== downloaded.workspaceSnapshot
+  ) {
+    throw new Error(
+      "Downloaded workspace integrity mismatch."
+    );
+  }
+
+  const localEncrypted = await seal(
+    JSON.parse(originalSnapshot),
+    localKey,
+    localSalt
+  );
+
+  const encryptedSnapshot =
+    JSON.stringify(localEncrypted);
+
+  if (!validateTeachAssistEncryptedWorkspace(
+    encryptedSnapshot
+  )) {
+    throw new Error("Invalid local encrypted format.");
+  }
+
+  function decodeBase64(value) {
+    return Uint8Array.from(
+      atob(value),
+      character => character.charCodeAt(0)
+    );
+  }
+
+  const restoredSalt =
+    decodeBase64(localEncrypted.salt);
+
+  if (
+    restoredSalt.length !== localSalt.length ||
+    !restoredSalt.every(
+      (byte, index) => byte === localSalt[index]
+    )
+  ) {
+    throw new Error("Local vault salt mismatch.");
+  }
+
+  const decrypted = await crypto.subtle.decrypt(
+    {
+      name: "AES-GCM",
+      iv: decodeBase64(localEncrypted.iv)
+    },
+    localKey,
+    decodeBase64(localEncrypted.cipher)
+  );
+
+  const restoredWorkspace = JSON.parse(
+    new TextDecoder().decode(decrypted)
+  );
+
+  const restoredSnapshot =
+    JSON.stringify(restoredWorkspace);
+
+  const restoredHash =
+    await hashTeachAssistSnapshot(
+      restoredSnapshot
+    );
+
+  if (
+    restoredHash !== originalHash ||
+    restoredSnapshot !== originalSnapshot
+  ) {
+    throw new Error(
+      "Local restoration integrity check failed."
+    );
+  }
+
+  return {
+    success: true,
+    verified: true,
+    userId: downloaded.userId,
+    version: downloaded.version,
+    workspace: restoredWorkspace,
+    workspaceSnapshot: restoredSnapshot,
+    encryptedSnapshot: encryptedSnapshot,
+    snapshotHash: restoredHash
+  };
 }
+
 
