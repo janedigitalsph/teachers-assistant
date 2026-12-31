@@ -1021,7 +1021,243 @@ initialCloudSetupButton.onclick =
   showInitialCloudSetup;
 
 document.querySelector("header")
-  .appendChild(initialCloudSetupButton);
+  .appendChild(initialCloudSetupButton);function showCloudDownloadTest() {
+  if (
+    locked ||
+    !vaultKey ||
+    !onlineClient ||
+    !navigator.onLine ||
+    teachAssistOfflineMode
+  ) {
+    alert("Log in online and unlock your workspace first.");
+    return;
+  }
+
+  if (document.getElementById("cloudDownloadDialog")) {
+    return;
+  }
+
+  const dialog = document.createElement("dialog");
+
+  dialog.id = "cloudDownloadDialog";
+
+  dialog.style.cssText = `
+    width:90%;
+    max-width:420px;
+    padding:24px;
+    border:1px solid #dbe2ea;
+    border-radius:16px;
+    background:#ffffff;
+    color:#1e293b;
+    box-sizing:border-box;
+  `;
+
+  dialog.innerHTML = `
+    <h2>Verify Cloud Workspace</h2>
+
+    <p>Enter your existing sync passphrase
+    to verify your encrypted cloud records.</p>
+
+    <label for="downloadPassphrase">
+      Sync passphrase
+    </label>
+
+    <input
+      id="downloadPassphrase"
+      type="password"
+      maxlength="256"
+      autocomplete="off"
+      style="width:100%;box-sizing:border-box;
+      padding:12px;margin:8px 0;"
+      placeholder="Enter sync passphrase"
+    >
+
+    <p>
+      <label>
+        <input type="checkbox" id="showDownloadPassphrase">
+        Show passphrase
+      </label>
+    </p>
+
+    <p id="downloadTestStatus"
+       role="status"
+       style="white-space:pre-line;font-size:14px;">
+    </p>
+
+    <button id="verifyCloudDownload" type="button">
+      Verify Cloud Workspace
+    </button>
+
+    <button id="closeCloudDownload" type="button">
+      Cancel
+    </button>
+  `;
+
+  document.body.appendChild(dialog);
+
+  const passphrase = dialog.querySelector(
+    "#downloadPassphrase"
+  );
+
+  const status = dialog.querySelector(
+    "#downloadTestStatus"
+  );
+
+  const verifyButton = dialog.querySelector(
+    "#verifyCloudDownload"
+  );
+
+  const closeButton = dialog.querySelector(
+    "#closeCloudDownload"
+  );
+
+  const showPassword = dialog.querySelector(
+    "#showDownloadPassphrase"
+  );
+
+  let testing = false;
+
+  showPassword.onchange = function () {
+    passphrase.type = this.checked
+      ? "text"
+      : "password";
+  };
+
+  dialog.addEventListener("cancel", function (event) {
+    if (testing) event.preventDefault();
+  });
+
+  verifyButton.onclick = async function () {
+    if (testing) return;
+
+    if (!validateTeachAssistSyncPassphrase(
+      passphrase.value
+    )) {
+      status.style.color = "#b91c1c";
+      status.textContent = "Invalid sync passphrase.";
+      return;
+    }
+
+    if (
+      locked ||
+      !onlineClient ||
+      !navigator.onLine ||
+      teachAssistOfflineMode
+    ) {
+      status.textContent = "Unlock your workspace online.";
+      return;
+    }
+
+    testing = true;
+
+    verifyButton.disabled = true;
+    closeButton.disabled = true;
+    passphrase.disabled = true;
+    showPassword.disabled = true;
+
+    showPassword.checked = false;
+    passphrase.type = "password";
+
+    status.style.color = "#2563eb";
+    status.textContent = "Verifying cloud workspace...";
+
+    try {
+      const currentUser = activeUser;
+      const currentClient = onlineClient;
+      const currentKey = vaultKey;
+
+      const result =
+        await downloadTeachAssistCloudWorkspace(
+          currentClient,
+          currentUser,
+          passphrase.value
+        );
+
+      if (
+        locked ||
+        activeUser !== currentUser ||
+        onlineClient !== currentClient ||
+        vaultKey !== currentKey
+      ) {
+        throw new Error("Workspace session changed.");
+      }
+
+      const localSnapshot = JSON.stringify(data);
+
+      const localHash =
+        await hashTeachAssistSnapshot(localSnapshot);
+
+      if (
+        locked ||
+        activeUser !== currentUser ||
+        vaultKey !== currentKey ||
+        JSON.stringify(data) !== localSnapshot
+      ) {
+        throw new Error("Workspace changed during verification.");
+      }
+
+      const matching =
+        localHash === result.snapshotHash;
+
+      status.style.color = "#15803d";
+
+      status.textContent = [
+        "CLOUD DOWNLOAD TEST PASSED",
+        "",
+        "Account verification: PASS",
+        "Cloud retrieval: PASS",
+        "Passphrase verification: PASS",
+        "Workspace decryption: PASS",
+        "Cloud version: " + result.version,
+        "Local and cloud records: " +
+          (matching ? "MATCH" : "DIFFERENT"),
+        "",
+        "No records were replaced or modified."
+      ].join("\n");
+
+      closeButton.textContent = "Close";
+
+    } catch (error) {
+      status.style.color = "#b91c1c";
+
+      status.textContent =
+        "CLOUD DOWNLOAD TEST FAILED\n\n" +
+        error.message;
+
+    } finally {
+      passphrase.value = "";
+      passphrase.disabled = false;
+      verifyButton.disabled = false;
+      closeButton.disabled = false;
+      showPassword.disabled = false;
+      testing = false;
+    }
+  };
+
+  closeButton.onclick = function () {
+    if (!testing) dialog.close();
+  };
+
+  dialog.addEventListener("close", function () {
+    passphrase.value = "";
+    dialog.remove();
+  });
+
+  dialog.showModal();
+}
+
+const cloudDownloadTestButton =
+  document.createElement("button");
+
+cloudDownloadTestButton.textContent =
+  "Test Cloud Download";
+
+cloudDownloadTestButton.onclick =
+  showCloudDownloadTest;
+
+document.querySelector("header")
+  .appendChild(cloudDownloadTestButton);
+
 
 
 </script>
