@@ -582,6 +582,153 @@ actualVaultTestButton.onclick =
 
 document.querySelector("header")
   .appendChild(actualVaultTestButton);
+async function runActualWorkspaceTest() {
+  if (locked || !vaultKey || !vaultSalt) {
+    alert("Unlock your workspace first.");
+    return;
+  }
+
+  const button = document.getElementById(
+    "actualWorkspaceTestButton"
+  );
+
+  button.disabled = true;
+
+  const results = [];
+  let stage = "Workspace preparation";
+
+  try {
+    const original = JSON.stringify(data);
+    const workspace = JSON.parse(original);
+
+    const currentKey = vaultKey;
+    const currentSalt = new Uint8Array(vaultSalt);
+    const currentUser = activeUser;
+
+    const temporaryPassphrase =
+      crypto.randomUUID() + crypto.randomUUID();
+
+    results.push("Actual workspace preparation: PASS");
+
+    stage = "Workspace encryption";
+
+    const encrypted =
+      await encryptTeachAssistSyncWorkspace(
+        workspace,
+        temporaryPassphrase
+      );
+
+    if (!validateTeachAssistEncryptedWorkspace(
+      encrypted.encryptedSnapshot
+    )) {
+      throw new Error("Invalid encrypted format.");
+    }
+
+    results.push("Actual workspace encryption: PASS");
+
+    stage = "Workspace decryption";
+
+    const restored =
+      await decryptTeachAssistSyncWorkspace(
+        encrypted.encryptedSnapshot,
+        temporaryPassphrase
+      );
+
+    if (JSON.stringify(restored) !== original) {
+      throw new Error("Workspace mismatch.");
+    }
+
+    results.push("Actual workspace decryption: PASS");
+
+    stage = "Local vault restoration preparation";
+
+    const localEncrypted = await seal(
+      restored,
+      currentKey,
+      currentSalt
+    );
+
+    if (!validateTeachAssistEncryptedWorkspace(
+      JSON.stringify(localEncrypted)
+    )) {
+      throw new Error("Invalid local vault format.");
+    }
+
+    results.push("Current vault compatibility: PASS");
+
+    stage = "Local vault decryption";
+
+    function decodeBase64(value) {
+      return Uint8Array.from(
+        atob(value),
+        character => character.charCodeAt(0)
+      );
+    }
+
+    const decrypted = await crypto.subtle.decrypt(
+      {
+        name: "AES-GCM",
+        iv: decodeBase64(localEncrypted.iv)
+      },
+      currentKey,
+      decodeBase64(localEncrypted.cipher)
+    );
+
+    const finalWorkspace = JSON.parse(
+      new TextDecoder().decode(decrypted)
+    );
+
+    if (JSON.stringify(finalWorkspace) !== original) {
+      throw new Error("Record integrity mismatch.");
+    }
+
+    results.push("Complete record integrity: PASS");
+
+    stage = "Original workspace verification";
+
+    if (
+      locked ||
+      activeUser !== currentUser ||
+      vaultKey !== currentKey ||
+      JSON.stringify(data) !== original
+    ) {
+      throw new Error("Workspace changed during test.");
+    }
+
+    results.push("Original workspace unchanged: PASS");
+
+    alert(
+      "ACTUAL WORKSPACE TEST PASSED\n\n" +
+      results.join("\n") +
+      "\n\nNo records were uploaded or replaced."
+    );
+
+  } catch (error) {
+    alert(
+      "ACTUAL WORKSPACE TEST FAILED\n\n" +
+      results.join("\n") +
+      "\n\nFailed stage: " + stage
+    );
+
+  } finally {
+    button.disabled = false;
+  }
+}
+
+const actualWorkspaceTestButton =
+  document.createElement("button");
+
+actualWorkspaceTestButton.id =
+  "actualWorkspaceTestButton";
+
+actualWorkspaceTestButton.textContent =
+  "Test Actual Workspace";
+
+actualWorkspaceTestButton.onclick =
+  runActualWorkspaceTest;
+
+document.querySelector("header")
+  .appendChild(actualWorkspaceTestButton);
 
 </script>
 
