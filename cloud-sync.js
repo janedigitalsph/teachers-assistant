@@ -935,5 +935,117 @@ async function downloadTeachAssistCloudWorkspace(
     snapshotHash: restoredHash
   };
 }
+async function createTeachAssistRestoreBackup(
+  userId,
+  localVaultName,
+  localKey,
+  currentWorkspace
+) {
+  if (
+    typeof userId !== "string" ||
+    !userId ||
+    typeof localVaultName !== "string" ||
+    !localVaultName ||
+    !localKey ||
+    !currentWorkspace
+  ) {
+    throw new Error("Invalid local vault information.");
+  }
+
+  const currentSnapshot =
+    JSON.stringify(currentWorkspace);
+
+  const originalEncrypted =
+    localStorage.getItem(localVaultName);
+
+  if (!originalEncrypted) {
+    throw new Error("Existing local vault not found.");
+  }
+
+  if (!validateTeachAssistEncryptedWorkspace(
+    originalEncrypted
+  )) {
+    throw new Error("Invalid existing local vault.");
+  }
+
+  const original = JSON.parse(originalEncrypted);
+
+  function decodeBase64(value) {
+    return Uint8Array.from(
+      atob(value),
+      character => character.charCodeAt(0)
+    );
+  }
+
+  const decrypted = await crypto.subtle.decrypt(
+    {
+      name: "AES-GCM",
+      iv: decodeBase64(original.iv)
+    },
+    localKey,
+    decodeBase64(original.cipher)
+  );
+
+  const savedWorkspace = JSON.parse(
+    new TextDecoder().decode(decrypted)
+  );
+
+  if (
+    JSON.stringify(savedWorkspace) !==
+    currentSnapshot
+  ) {
+    throw new Error(
+      "Local records are not fully saved. Backup cancelled."
+    );
+  }
+
+  const backupKey =
+    "teachassist_restore_backup_" +
+    userId + "_" +
+    crypto.randomUUID();
+
+  if (
+    localStorage.getItem(localVaultName) !==
+    originalEncrypted
+  ) {
+    throw new Error(
+      "Local vault changed. Backup cancelled."
+    );
+  }
+
+  try {
+    localStorage.setItem(
+      backupKey,
+      originalEncrypted
+    );
+
+    if (
+      localStorage.getItem(backupKey) !==
+      originalEncrypted
+    ) {
+      throw new Error(
+        "Backup verification failed."
+      );
+    }
+  } catch (error) {
+    localStorage.removeItem(backupKey);
+
+    throw new Error(
+      "Unable to create verified backup: " +
+      error.message
+    );
+  }
+
+  return {
+    success: true,
+    verified: true,
+    userId: userId,
+    backupKey: backupKey,
+    vaultName: localVaultName,
+    originalEncrypted: originalEncrypted,
+    workspaceSnapshot: currentSnapshot,
+    createdAt: new Date().toISOString()
+  };
+}
 
 
