@@ -609,4 +609,117 @@ async function decryptTeachAssistSyncWorkspace(
 
   return workspace;
 }
+async function initializeTeachAssistCloudWorkspace(
+  client,
+  userId,
+  workspace,
+  passphrase
+) {
+  if (!navigator.onLine) {
+    throw new Error("Internet connection required.");
+  }
+
+  if (!validateTeachAssistSyncPassphrase(passphrase)) {
+    throw new Error(
+      "Sync passphrase must contain 16–256 characters."
+    );
+  }
+
+  const { data: authData, error: authError } =
+    await client.auth.getUser();
+
+  if (authError) {
+    throw new Error(authError.message);
+  }
+
+  if (!authData?.user ||
+      authData.user.id !== userId) {
+    throw new Error("Invalid account session.");
+  }
+
+  const existing =
+    await fetchTeachAssistCloudWorkspace(client);
+
+  if (existing.exists !== false ||
+      existing.version !== 0) {
+    throw new Error(
+      "Cloud workspace already exists. Upload cancelled."
+    );
+  }
+
+  const prepared =
+    await encryptTeachAssistSyncWorkspace(
+      workspace,
+      passphrase
+    );
+
+  const verification =
+    await decryptTeachAssistSyncWorkspace(
+      prepared.encryptedSnapshot,
+      passphrase
+    );
+
+  if (
+    JSON.stringify(verification) !==
+    prepared.workspaceSnapshot
+  ) {
+    throw new Error(
+      "Encryption verification failed."
+    );
+  }
+
+  const result =
+    await uploadTeachAssistCloudWorkspace(
+      client,
+      prepared.encryptedSnapshot,
+      0
+    );
+
+  if (result.conflict) {
+    throw new Error(
+      "Cloud version conflict. Upload cancelled."
+    );
+  }
+
+  if (result.success !== true) {
+    throw new Error("Cloud upload failed.");
+  }
+
+  const confirmed =
+    await fetchTeachAssistCloudWorkspace(client);
+
+  if (
+    confirmed.exists !== true ||
+    confirmed.version !== 1 ||
+    confirmed.encrypted_data !==
+      prepared.encryptedSnapshot
+  ) {
+    throw new Error(
+      "Upload may have succeeded, but verification failed. Do not retry blindly."
+    );
+  }
+
+  let metadataSaved = false;
+
+  try {
+    await saveTeachAssistSyncState(
+      userId,
+      confirmed.version,
+      prepared.encryptedSnapshot,
+      prepared.workspaceSnapshot
+    );
+
+    metadataSaved = true;
+
+  } catch {
+    metadataSaved = false;
+  }
+
+  return {
+    success: true,
+    verified: true,
+    version: confirmed.version,
+    metadataSaved: metadataSaved
+  };
+}
 
