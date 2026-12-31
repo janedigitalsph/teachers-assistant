@@ -2429,6 +2429,287 @@ async function getTeachAssistUnifiedSyncStatus() {
   }
 }
 
+function showTeachAssistSyncCenter() {
+
+  const dialog = document.createElement("dialog");
+
+  dialog.style.cssText = `
+    width:90%;
+    max-width:460px;
+    max-height:85vh;
+    overflow:auto;
+    border:1px solid #e2e8f0;
+    border-radius:18px;
+    padding:24px;
+    background:#ffffff;
+    color:#334155;
+    box-sizing:border-box;
+  `;
+
+  dialog.innerHTML = `
+    <h2 style="margin-top:0;">
+      Cloud Synchronization
+    </h2>
+
+    <p style="font-size:13px;color:#64748b;">
+      Manage your encrypted workspace across devices.
+    </p>
+
+    <div id="syncCenterSummary"
+      style="padding:16px;background:#f8fafc;
+      border:1px solid #e2e8f0;border-radius:12px;">
+
+      <strong id="syncCenterState">
+        Checking status...
+      </strong>
+
+      <p id="syncCenterMessage"
+        style="font-size:13px;"></p>
+
+      <hr style="border:0;border-top:1px solid #e2e8f0;">
+
+      <p>Connection:
+        <strong id="syncCenterConnection">—</strong>
+      </p>
+
+      <p>Local version:
+        <strong id="syncCenterLocal">—</strong>
+      </p>
+
+      <p>Cloud version:
+        <strong id="syncCenterCloud">—</strong>
+      </p>
+
+      <p>Local changes:
+        <strong id="syncCenterChanges">—</strong>
+      </p>
+
+      <p>Last synchronization:
+        <strong id="syncCenterLastSync">—</strong>
+      </p>
+
+      <p>Cloud encryption:
+        <strong>AES-256-GCM</strong>
+      </p>
+
+    </div>
+
+    <div style="display:grid;gap:10px;margin-top:18px;">
+
+      <button id="syncCenterRefresh">
+        Check Sync Status
+      </button>
+
+      <button id="syncCenterUpload" disabled>
+        Upload Local Changes
+      </button>
+
+      <button id="syncCenterPreview" disabled>
+        Preview Cloud Records
+      </button>
+
+      <button id="syncCenterRestore" disabled>
+        Download Cloud Records
+      </button>
+
+      <button id="syncCenterSetup" disabled>
+        Set Up Cloud Synchronization
+      </button>
+
+      <button id="syncCenterClose">
+        Close
+      </button>
+
+    </div>
+  `;
+
+  document.body.appendChild(dialog);
+
+  const find = id =>
+    dialog.querySelector("#" + id);
+
+  const refresh = find("syncCenterRefresh");
+  const upload = find("syncCenterUpload");
+  const preview = find("syncCenterPreview");
+  const restore = find("syncCenterRestore");
+  const setup = find("syncCenterSetup");
+  const close = find("syncCenterClose");
+
+  let busy = false;
+
+  const labels = {
+    synchronized: "Synchronized",
+    local_changes: "Local changes detected",
+    cloud_newer: "Cloud update available",
+    conflict: "Synchronization conflict",
+    offline: "Offline mode",
+    locked: "Workspace locked",
+    not_configured: "Not configured",
+    verification_required: "Verification required",
+    error: "Status check failed",
+    unknown: "Unknown status"
+  };
+
+  function disableActions() {
+    upload.disabled = true;
+    preview.disabled = true;
+    restore.disabled = true;
+    setup.disabled = true;
+  }
+
+  async function refreshStatus() {
+
+    if (busy) return;
+
+    busy = true;
+    refresh.disabled = true;
+    disableActions();
+
+    find("syncCenterState").textContent =
+      "Checking status...";
+
+    find("syncCenterState").style.color =
+      "#334155";
+
+    try {
+
+      const result =
+        await getTeachAssistUnifiedSyncStatus();
+
+      if (!dialog.isConnected) return;
+
+      find("syncCenterState").textContent =
+        labels[result.state] || "Unknown status";
+
+      find("syncCenterMessage").textContent =
+        result.message || "";
+
+      find("syncCenterConnection").textContent =
+        result.state === "offline" || !result.online
+          ? "Unavailable"
+          : "Online";
+
+      find("syncCenterLocal").textContent =
+        result.localVersion ?? "Unknown";
+
+      find("syncCenterCloud").textContent =
+        result.cloudVersion ?? "Unknown";
+
+      find("syncCenterChanges").textContent =
+        result.localChanges === null
+          ? "Unknown"
+          : result.localChanges
+            ? "Detected"
+            : "None";
+
+      const lastSyncDate =
+        new Date(result.lastSync);
+
+      find("syncCenterLastSync").textContent =
+        result.lastSync &&
+        !Number.isNaN(lastSyncDate.getTime())
+          ? lastSyncDate.toLocaleString()
+          : "Not available";
+
+      const colors = {
+        synchronized: "#15803d",
+        local_changes: "#b45309",
+        cloud_newer: "#2563eb",
+        conflict: "#b91c1c",
+        error: "#b91c1c"
+      };
+
+      find("syncCenterState").style.color =
+        colors[result.state] || "#64748b";
+
+      const available =
+        result.online &&
+        !teachAssistOfflineMode &&
+        !locked &&
+        !teachAssistRestoreInProgress &&
+        !teachAssistCloudUpdateInProgress;
+
+      if (available) {
+
+        upload.disabled =
+          result.state !== "local_changes";
+
+        preview.disabled =
+          !(result.cloudVersion > 0) ||
+          result.state === "error";
+
+        restore.disabled =
+          !(
+            result.state === "cloud_newer" &&
+            result.localChanges === false
+          );
+
+        setup.disabled =
+          result.state !== "not_configured";
+      }
+
+    } catch (error) {
+
+      find("syncCenterState").textContent =
+        "Status check failed";
+
+      find("syncCenterMessage").textContent =
+        error.message;
+
+      disableActions();
+
+    } finally {
+
+      busy = false;
+      refresh.disabled = false;
+    }
+  }
+
+  function openAction(action) {
+
+    if (busy || locked) return;
+
+    dialog.close();
+    action();
+  }
+
+  refresh.onclick = refreshStatus;
+
+  upload.onclick = () =>
+    openAction(showTeachAssistCloudUpdate);
+
+  preview.onclick = () =>
+    openAction(showTeachAssistRestorePreview);
+
+  restore.onclick = () =>
+    openAction(showTeachAssistCloudRestore);
+
+  setup.onclick = () =>
+    openAction(showInitialCloudSetup);
+
+  close.onclick = () => dialog.close();
+
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+  });
+
+  dialog.showModal();
+
+  refreshStatus();
+}
+
+const syncCenterButton =
+  document.createElement("button");
+
+syncCenterButton.textContent =
+  "Cloud Synchronization";
+
+syncCenterButton.onclick =
+  showTeachAssistSyncCenter;
+
+document.querySelector("header")
+  .appendChild(syncCenterButton);
+
 
 
 
