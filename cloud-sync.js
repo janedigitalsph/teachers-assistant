@@ -1197,5 +1197,176 @@ function commitTeachAssistLocalRestore(
     );
   }
 }
+async function updateTeachAssistCloudWorkspace(
+  client,
+  userId,
+  workspace,
+  passphrase
+) {
+  if (!navigator.onLine) {
+    throw new Error("Internet connection required.");
+  }
+
+  if (!validateTeachAssistSyncPassphrase(passphrase)) {
+    throw new Error("Invalid sync passphrase.");
+  }
+
+  const { data: authData, error: authError } =
+    await client.auth.getUser();
+
+  if (
+    authError ||
+    authData?.user?.id !== userId
+  ) {
+    throw new Error("Invalid account session.");
+  }
+
+  const localState =
+    getTeachAssistSyncState(userId);
+
+  if (
+    !localState ||
+    !Number.isSafeInteger(localState.version) ||
+    localState.version < 1
+  ) {
+    throw new Error(
+      "Verify or restore the cloud workspace first."
+    );
+  }
+
+  const cloud =
+    await fetchTeachAssistCloudWorkspace(client);
+
+  if (cloud.exists !== true) {
+    throw new Error("Cloud workspace not found.");
+  }
+
+  if (cloud.version !== localState.version) {
+    return {
+      success: false,
+      conflict: true,
+      reason: "version_conflict",
+      localVersion: localState.version,
+      cloudVersion: cloud.version
+    };
+  }
+
+  const cloudWorkspace =
+    await decryptTeachAssistSyncWorkspace(
+      cloud.encrypted_data,
+      passphrase
+    );
+
+  const cloudHash =
+    await hashTeachAssistSnapshot(
+      JSON.stringify(cloudWorkspace)
+    );
+
+  if (cloudHash !== localState.snapshotHash) {
+    throw new Error(
+      "Cloud baseline mismatch. Upload cancelled."
+    );
+  }
+
+  const currentSnapshot =
+    JSON.stringify(workspace);
+
+  const currentHash =
+    await hashTeachAssistSnapshot(
+      currentSnapshot
+    );
+
+  if (currentHash === cloudHash) {
+    return {
+      success: true,
+      unchanged: true,
+      version: cloud.version
+    };
+  }
+
+  const prepared =
+    await encryptTeachAssistSyncWorkspace(
+      JSON.parse(currentSnapshot),
+      passphrase
+    );
+
+  const verified =
+    await decryptTeachAssistSyncWorkspace(
+      prepared.encryptedSnapshot,
+      passphrase
+    );
+
+  if (
+    JSON.stringify(verified) !== currentSnapshot
+  ) {
+    throw new Error(
+      "Encryption verification failed."
+    );
+  }
+
+  const { data: confirmedAuth, error: confirmError } =
+    await client.auth.getUser();
+
+  if (
+    confirmError ||
+    confirmedAuth?.user?.id !== userId
+  ) {
+    throw new Error("Account session changed.");
+  }
+
+  const uploaded =
+    await uploadTeachAssistCloudWorkspace(
+      client,
+      prepared.encryptedSnapshot,
+      cloud.version
+    );
+
+  if (uploaded.conflict) {
+    return {
+      success: false,
+      conflict: true,
+      reason: "version_conflict"
+    };
+  }
+
+  const confirmed =
+    await fetchTeachAssistCloudWorkspace(client);
+
+  if (
+    confirmed.exists !== true ||
+    confirmed.version !== cloud.version + 1 ||
+    confirmed.encrypted_data !==
+      prepared.encryptedSnapshot
+  ) {
+    throw new Error(
+      "Upload may have succeeded, but verification " +
+      "failed. Check cloud status before retrying."
+    );
+  }
+
+  let metadataSaved = false;
+
+  try {
+    await saveTeachAssistSyncState(
+      userId,
+      confirmed.version,
+      prepared.encryptedSnapshot,
+      currentSnapshot
+    );
+
+    metadataSaved = true;
+
+  } catch {
+    metadataSaved = false;
+  }
+
+  return {
+    success: true,
+    verified: true,
+    unchanged: false,
+    version: confirmed.version,
+    metadataSaved: metadataSaved
+  };
+}
 
 
