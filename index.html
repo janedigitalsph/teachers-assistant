@@ -2710,6 +2710,180 @@ syncCenterButton.onclick =
 document.querySelector("header")
   .appendChild(syncCenterButton);
 
+async function showTeachAssistConflictResolution() {
+  if (locked || teachAssistRestoreInProgress ||
+      teachAssistCloudUpdateInProgress) {
+    alert("Unlock your workspace and finish any active synchronization.");
+    return;
+  }
+
+  const dialog = document.createElement("dialog");
+
+  dialog.style.cssText = `
+    width:90%;
+    max-width:460px;
+    max-height:85vh;
+    overflow:auto;
+    padding:24px;
+    border:1px solid #e2e8f0;
+    border-radius:18px;
+    background:white;
+    color:#334155;
+    box-sizing:border-box;
+  `;
+
+  dialog.innerHTML = `
+    <h2>Resolve Synchronization Conflict</h2>
+
+    <p id="conflictStatus" role="status">
+      Checking synchronization status...
+    </p>
+
+    <div style="background:#fff7ed;padding:16px;border-radius:12px;">
+      <strong>Protect your records</strong>
+      <p>Local and cloud changes cannot be automatically merged.</p>
+      <p>Export an encrypted backup before replacing any records.</p>
+    </div>
+
+    <div style="display:grid;gap:10px;margin-top:18px;">
+      <button id="conflictBackup" disabled>
+        Export Encrypted Backup
+      </button>
+
+      <button id="conflictPreview" disabled>
+        Preview Cloud Records
+      </button>
+
+      <button id="conflictKeep" disabled>
+        Keep Local Records for Now
+      </button>
+
+      <button id="conflictRestore" disabled>
+        Use Cloud Records
+      </button>
+
+      <button id="conflictClose">
+        Cancel
+      </button>
+    </div>
+  `;
+
+  document.body.appendChild(dialog);
+
+  const find = id => dialog.querySelector("#" + id);
+
+  const status = find("conflictStatus");
+  const backup = find("conflictBackup");
+  const preview = find("conflictPreview");
+  const keep = find("conflictKeep");
+  const restore = find("conflictRestore");
+
+  let busy = false;
+
+  async function checkConflict() {
+    const result = await getTeachAssistUnifiedSyncStatus();
+
+    if (result.state !== "conflict") {
+      throw new Error(
+        "No active conflict detected. Check synchronization status again."
+      );
+    }
+
+    return result;
+  }
+
+  async function runAction(action) {
+    if (busy) return;
+
+    busy = true;
+
+    try {
+      await checkConflict();
+
+      if (!dialog.isConnected) return;
+
+      await action();
+
+    } catch (error) {
+      status.textContent = error.message;
+
+    } finally {
+      busy = false;
+    }
+  }
+
+  backup.onclick = () => runAction(async () => {
+    await queue;
+
+    if (locked || !vaultKey) {
+      throw new Error("Workspace is locked.");
+    }
+
+    await backupVault();
+
+    status.textContent =
+      "Check that your encrypted backup file was downloaded.";
+  });
+
+  preview.onclick = () => runAction(() => {
+    dialog.close();
+    showTeachAssistRestorePreview();
+  });
+
+  keep.onclick = () => {
+    if (busy) return;
+
+    dialog.close();
+
+    alert(
+      "Local records retained. No cloud records were overwritten. " +
+      "The synchronization conflict remains unresolved."
+    );
+  };
+
+  restore.onclick = () => runAction(() => {
+    dialog.close();
+    showTeachAssistCloudRestore();
+  });
+
+  find("conflictClose").onclick = () => {
+    if (!busy) dialog.close();
+  };
+
+  dialog.addEventListener("cancel", event => {
+    if (busy) event.preventDefault();
+  });
+
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+  });
+
+  dialog.showModal();
+
+  busy = true;
+
+  try {
+    const result = await checkConflict();
+
+    status.textContent =
+      "Conflict detected. Local version: " +
+      result.localVersion +
+      " | Cloud version: " +
+      result.cloudVersion;
+
+    backup.disabled = false;
+    preview.disabled = false;
+    keep.disabled = false;
+    restore.disabled = false;
+
+  } catch (error) {
+    status.textContent = error.message;
+
+  } finally {
+    busy = false;
+  }
+}
+
 
 
 
