@@ -2007,6 +2007,225 @@ async function executeTeachAssistCloudUpdate(
   }
 }
 
+function showTeachAssistCloudUpdate() {
+  const dialog = document.createElement("dialog");
+
+  dialog.style.cssText =
+    "width:90%;max-width:440px;border:1px solid #ddd;border-radius:16px;padding:22px;background:#fff;color:#222;";
+
+  dialog.innerHTML = `
+    <h2>Upload Cloud Changes</h2>
+
+    <p>Upload your saved local records to your encrypted cloud workspace.</p>
+
+    <p style="font-size:13px;color:#666;">
+      Export a fresh encrypted backup and close other TeachAssist tabs before continuing.
+    </p>
+
+    <label>
+      <input type="checkbox" id="updateBackupConfirmed">
+      I have exported a backup and closed other tabs.
+    </label>
+
+    <p>Cloud sync passphrase</p>
+
+    <input
+      id="updateSyncPassphrase"
+      type="password"
+      autocomplete="off"
+      style="width:100%;box-sizing:border-box;padding:10px;"
+    >
+
+    <p>
+      <label>
+        <input type="checkbox" id="showUpdatePassphrase">
+        Show passphrase
+      </label>
+    </p>
+
+    <pre id="cloudUpdateStatus"
+      style="white-space:pre-wrap;font-size:13px;">
+    </pre>
+
+    <button id="confirmCloudUpdate">
+      Upload Changes
+    </button>
+
+    <button id="cancelCloudUpdate">
+      Close
+    </button>
+  `;
+
+  document.body.appendChild(dialog);
+
+  const password = dialog.querySelector(
+    "#updateSyncPassphrase"
+  );
+
+  const status = dialog.querySelector(
+    "#cloudUpdateStatus"
+  );
+
+  const upload = dialog.querySelector(
+    "#confirmCloudUpdate"
+  );
+
+  const cancel = dialog.querySelector(
+    "#cancelCloudUpdate"
+  );
+
+  const backup = dialog.querySelector(
+    "#updateBackupConfirmed"
+  );
+
+  const showPassword = dialog.querySelector(
+    "#showUpdatePassphrase"
+  );
+
+  let busy = false;
+
+  showPassword.onchange = () => {
+    password.type = showPassword.checked
+      ? "text"
+      : "password";
+  };
+
+  dialog.addEventListener("cancel", event => {
+    if (busy) event.preventDefault();
+  });
+
+  dialog.addEventListener("close", () => {
+    password.value = "";
+    dialog.remove();
+  });
+
+  cancel.onclick = () => {
+    if (!busy) dialog.close();
+  };
+
+  upload.onclick = async () => {
+    if (busy) return;
+
+    if (!backup.checked) {
+      status.textContent =
+        "Please confirm your backup first.";
+      return;
+    }
+
+    if (!validateTeachAssistSyncPassphrase(
+      password.value
+    )) {
+      status.textContent =
+        "Enter your valid cloud sync passphrase.";
+      return;
+    }
+
+    if (!confirm(
+      "Check and upload saved local changes to the cloud?"
+    )) return;
+
+    busy = true;
+
+    upload.disabled = true;
+    cancel.disabled = true;
+    password.disabled = true;
+    backup.disabled = true;
+    showPassword.disabled = true;
+
+    status.textContent =
+      "Checking and verifying workspace...";
+
+    try {
+      const result =
+        await executeTeachAssistCloudUpdate(
+          password.value
+        );
+
+      if (result.conflict) {
+        status.textContent =
+          "VERSION CONFLICT\n\n" +
+          "The cloud workspace has changed.\n" +
+          "Upload cancelled. No overwrite performed.\n" +
+          "Do not retry until the conflict is resolved.";
+
+        if (result.localVersion !== undefined) {
+          status.textContent +=
+            "\nLocal version: " +
+            result.localVersion;
+        }
+
+        if (result.cloudVersion !== undefined) {
+          status.textContent +=
+            "\nCloud version: " +
+            result.cloudVersion;
+        }
+
+      } else if (result.localChangedDuringSync) {
+        status.textContent =
+          "WORKSPACE OR SESSION CHANGED\n\n" +
+          "The captured snapshot was processed, " +
+          "but current records may not be synchronized.\n" +
+          "Check cloud status before continuing.";
+
+      } else if (result.unchanged) {
+        status.textContent =
+          "NO CHANGES DETECTED\n\n" +
+          "Local and cloud records: MATCH\n" +
+          "Cloud version: " + result.version +
+          "\nNo upload was necessary.";
+
+      } else if (
+        result.success && result.verified
+      ) {
+        status.textContent =
+          "CLOUD UPDATE VERIFIED\n\n" +
+          "Cloud version: " + result.version +
+          "\nSync metadata: " +
+          (result.metadataSaved
+            ? "SAVED"
+            : "NOT SAVED — check cloud status");
+
+      } else {
+        status.textContent =
+          "Unexpected result. Check cloud status.";
+      }
+
+    } catch (error) {
+      status.textContent =
+        "UPDATE ERROR\n\n" +
+        error.message +
+        "\n\nCheck cloud status before retrying. " +
+        "An upload may already have completed.";
+
+    } finally {
+      password.value = "";
+      password.type = "password";
+      showPassword.checked = false;
+
+      busy = false;
+      upload.disabled = false;
+      cancel.disabled = false;
+      password.disabled = false;
+      backup.disabled = false;
+      showPassword.disabled = false;
+    }
+  };
+
+  dialog.showModal();
+}
+
+const cloudUpdateButton =
+  document.createElement("button");
+
+cloudUpdateButton.textContent =
+  "Upload Cloud Changes";
+
+cloudUpdateButton.onclick =
+  showTeachAssistCloudUpdate;
+
+document.querySelector("header")
+  .appendChild(cloudUpdateButton);
+
 
 
 
