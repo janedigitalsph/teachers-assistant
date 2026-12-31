@@ -2709,7 +2709,97 @@ syncCenterButton.onclick =
 
 document.querySelector("header")
   .appendChild(syncCenterButton);
+const originalTeachAssistSyncCenter = showTeachAssistSyncCenter;
 
+syncCenterButton.onclick = function () {
+  originalTeachAssistSyncCenter();
+
+  const refreshButton =
+    document.getElementById("syncCenterRefresh");
+
+  if (!refreshButton) return;
+
+  const dialog = refreshButton.closest("dialog");
+
+  if (!dialog) return;
+
+  const conflictButton = document.createElement("button");
+
+  conflictButton.textContent =
+    "Resolve Synchronization Conflict";
+
+  conflictButton.disabled = true;
+
+  conflictButton.style.cssText = `
+    border:1px solid #fca5a5;
+    border-radius:8px;
+    padding:12px;
+  `;
+
+  const closeButton =
+    dialog.querySelector("#syncCenterClose");
+
+  closeButton.before(conflictButton);
+
+  let checking = false;
+
+  async function checkConflictAvailability() {
+    if (checking || !dialog.isConnected) return;
+
+    checking = true;
+    conflictButton.disabled = true;
+
+    try {
+      const result =
+        await getTeachAssistUnifiedSyncStatus();
+
+      conflictButton.disabled =
+        result.state !== "conflict";
+
+    } catch {
+      conflictButton.disabled = true;
+
+    } finally {
+      checking = false;
+    }
+  }
+
+  conflictButton.onclick = async function () {
+    if (checking || locked) return;
+
+    checking = true;
+    conflictButton.disabled = true;
+
+    try {
+      const result =
+        await getTeachAssistUnifiedSyncStatus();
+
+      if (!dialog.isConnected) return;
+
+      if (result.state !== "conflict") {
+        alert("No active synchronization conflict.");
+        return;
+      }
+
+      dialog.close();
+
+      showTeachAssistConflictResolution();
+
+    } catch (error) {
+      alert(error.message);
+
+    } finally {
+      checking = false;
+    }
+  };
+
+  refreshButton.addEventListener(
+    "click",
+    checkConflictAvailability
+  );
+
+  checkConflictAvailability();
+};
 async function showTeachAssistConflictResolution() {
   if (locked || teachAssistRestoreInProgress ||
       teachAssistCloudUpdateInProgress) {
