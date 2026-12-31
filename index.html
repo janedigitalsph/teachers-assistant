@@ -390,6 +390,67 @@ new MutationObserver(addPasswordVisibility)
 </script>
 
 <script src="./license-verifier.js"></script>
+<script src="./cloud-sync.js"></script>
+
+<script>
+async function runLiveCloudTest() {
+  if (!navigator.onLine || !onlineClient) {
+    alert("Internet connection required.");
+    return;
+  }
+
+  if (locked || teachAssistOfflineMode) {
+    alert("Log in online and unlock your workspace first.");
+    return;
+  }
+
+  try {
+    const { data: authData, error } =
+      await onlineClient.auth.getUser();
+
+    if (error) throw error;
+
+    if (!authData.user ||
+        authData.user.id !== activeUser) {
+      throw new Error("Invalid account session.");
+    }
+
+    const result =
+      await fetchTeachAssistCloudWorkspace(
+        onlineClient
+      );
+
+    alert(
+      "LIVE CLOUD TEST PASSED\n\n" +
+      "Account authentication: PASS\n" +
+      "Device and license authorization: PASS\n" +
+      "Cloud retrieval: PASS\n" +
+      "Workspace exists: " +
+        (result.exists ? "Yes" : "No") + "\n" +
+      "Cloud version: " + result.version + "\n\n" +
+      "No teacher records were modified."
+    );
+
+  } catch (error) {
+    alert(
+      "LIVE CLOUD TEST FAILED\n\n" +
+      error.message
+    );
+  }
+}
+
+const liveCloudTestButton =
+  document.createElement("button");
+
+liveCloudTestButton.textContent =
+  "Test Cloud Connection";
+
+liveCloudTestButton.onclick =
+  runLiveCloudTest;
+
+document.querySelector("header")
+  .appendChild(liveCloudTestButton);
+</script>
 
 <script>
 if (navigator.onLine === false) {
