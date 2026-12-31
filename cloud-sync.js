@@ -722,4 +722,86 @@ async function initializeTeachAssistCloudWorkspace(
     metadataSaved: metadataSaved
   };
 }
+async function downloadTeachAssistCloudWorkspace(
+  client,
+  userId,
+  passphrase
+) {
+  if (!navigator.onLine) {
+    throw new Error("Internet connection required.");
+  }
+
+  if (!validateTeachAssistSyncPassphrase(passphrase)) {
+    throw new Error("Invalid sync passphrase.");
+  }
+
+  const { data: authData, error: authError } =
+    await client.auth.getUser();
+
+  if (authError) {
+    throw new Error(authError.message);
+  }
+
+  if (
+    !authData?.user ||
+    authData.user.id !== userId
+  ) {
+    throw new Error("Invalid account session.");
+  }
+
+  const cloud =
+    await fetchTeachAssistCloudWorkspace(client);
+
+  if (cloud.exists !== true) {
+    throw new Error("No cloud workspace found.");
+  }
+
+  if (
+    !Number.isSafeInteger(cloud.version) ||
+    cloud.version < 1
+  ) {
+    throw new Error("Invalid cloud workspace version.");
+  }
+
+  if (!validateTeachAssistEncryptedWorkspace(
+    cloud.encrypted_data
+  )) {
+    throw new Error("Invalid encrypted cloud data.");
+  }
+
+  const workspace =
+    await decryptTeachAssistSyncWorkspace(
+      cloud.encrypted_data,
+      passphrase
+    );
+
+  const workspaceSnapshot =
+    JSON.stringify(workspace);
+
+  const snapshotHash =
+    await hashTeachAssistSnapshot(
+      workspaceSnapshot
+    );
+
+  const { data: confirmedAuth, error: confirmError } =
+    await client.auth.getUser();
+
+  if (
+    confirmError ||
+    confirmedAuth?.user?.id !== userId
+  ) {
+    throw new Error("Account session changed.");
+  }
+
+  return {
+    success: true,
+    verified: true,
+    userId: userId,
+    version: cloud.version,
+    workspace: workspace,
+    workspaceSnapshot: workspaceSnapshot,
+    encryptedSnapshot: cloud.encrypted_data,
+    snapshotHash: snapshotHash
+  };
+}
 
