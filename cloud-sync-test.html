@@ -757,5 +757,222 @@ async function runCloudCommunicationTests() {
   <div id="cloudCommunicationResults"></div>
 </main>
 
+<script>
+async function runSyncPassphraseTests() {
+  const output = document.getElementById(
+    "syncPassphraseResults"
+  );
+
+  const button = document.getElementById(
+    "syncPassphraseTestButton"
+  );
+
+  output.replaceChildren();
+  button.disabled = true;
+
+  let passed = 0;
+  let failed = 0;
+  let encrypted = null;
+
+  const passphrase =
+    "TeachAssist-Temporary-Test-2027";
+
+  const sample = {
+    profile: {name: "Sample Teacher"},
+    year: "2026-2027",
+    term: "1",
+    learners: [
+      {name: "Sample Learner"}
+    ]
+  };
+
+  async function test(name, callback) {
+    const row = document.createElement("p");
+
+    try {
+      if (await callback() !== true) {
+        throw new Error("Unexpected result");
+      }
+
+      passed++;
+      row.className = "pass";
+      row.textContent = "PASS: " + name;
+
+    } catch (error) {
+      failed++;
+      row.className = "fail";
+      row.textContent =
+        "FAIL: " + name + " — " + error.message;
+    }
+
+    output.appendChild(row);
+  }
+
+  async function rejects(callback) {
+    try {
+      await callback();
+      return false;
+    } catch {
+      return true;
+    }
+  }
+
+  try {
+    await test("Valid passphrase accepted", async () => {
+      return validateTeachAssistSyncPassphrase(
+        passphrase
+      ) === true;
+    });
+
+    await test("Short passphrase rejected", async () => {
+      return validateTeachAssistSyncPassphrase(
+        "short"
+      ) === false;
+    });
+
+    await test("Blank passphrase rejected", async () => {
+      return validateTeachAssistSyncPassphrase(
+        " ".repeat(20)
+      ) === false;
+    });
+
+    await test("Workspace encrypted successfully",
+      async () => {
+        encrypted =
+          await encryptTeachAssistSyncWorkspace(
+            sample,
+            passphrase
+          );
+
+        return validateTeachAssistEncryptedWorkspace(
+          encrypted.encryptedSnapshot
+        ) === true;
+      }
+    );
+
+    await test("Plaintext absent from encrypted payload",
+      async () => {
+        return !encrypted.encryptedSnapshot.includes(
+          "Sample Teacher"
+        ) &&
+        !encrypted.encryptedSnapshot.includes(
+          "Sample Learner"
+        );
+      }
+    );
+
+    await test("Correct passphrase restores records",
+      async () => {
+        const restored =
+          await decryptTeachAssistSyncWorkspace(
+            encrypted.encryptedSnapshot,
+            passphrase
+          );
+
+        return JSON.stringify(restored) ===
+          JSON.stringify(sample);
+      }
+    );
+
+    await test("Incorrect passphrase rejected",
+      async () => {
+        return await rejects(() =>
+          decryptTeachAssistSyncWorkspace(
+            encrypted.encryptedSnapshot,
+            "Incorrect-Test-Passphrase"
+          )
+        );
+      }
+    );
+
+    await test("Tampered ciphertext rejected",
+      async () => {
+        const altered = JSON.parse(
+          encrypted.encryptedSnapshot
+        );
+
+        const bytes = Uint8Array.from(
+          atob(altered.cipher),
+          character => character.charCodeAt(0)
+        );
+
+        bytes[0] ^= 1;
+
+        altered.cipher = btoa(
+          String.fromCharCode(...bytes)
+        );
+
+        return await rejects(() =>
+          decryptTeachAssistSyncWorkspace(
+            JSON.stringify(altered),
+            passphrase
+          )
+        );
+      }
+    );
+
+    await test("Repeated encryption uses fresh salt and IV",
+      async () => {
+        const second =
+          await encryptTeachAssistSyncWorkspace(
+            sample,
+            passphrase
+          );
+
+        const firstData = JSON.parse(
+          encrypted.encryptedSnapshot
+        );
+
+        const secondData = JSON.parse(
+          second.encryptedSnapshot
+        );
+
+        return firstData.salt !== secondData.salt &&
+          firstData.iv !== secondData.iv &&
+          firstData.cipher !== secondData.cipher;
+      }
+    );
+
+    await test("Invalid workspace rejected",
+      async () => {
+        return await rejects(() =>
+          encryptTeachAssistSyncWorkspace(
+            {invalid: true},
+            passphrase
+          )
+        );
+      }
+    );
+
+  } finally {
+    button.disabled = false;
+  }
+
+  const summary = document.createElement("h3");
+
+  summary.textContent =
+    "Passed: " + passed + " | Failed: " + failed;
+
+  summary.className =
+    failed === 0 ? "pass" : "fail";
+
+  output.appendChild(summary);
+}
+</script>
+
+<main style="margin-top:20px">
+  <h2>Sync Passphrase Encryption Test</h2>
+
+  <p>Uses temporary sample records only.</p>
+
+  <button
+    id="syncPassphraseTestButton"
+    onclick="runSyncPassphraseTests()">
+    Run Sync Passphrase Tests
+  </button>
+
+  <div id="syncPassphraseResults"></div>
+</main>
+
 </body>
 </html>
