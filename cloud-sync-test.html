@@ -328,7 +328,170 @@ async function runEncryptionTests() {
   </button>
 
   <div id="encryptionResults"></div>
+</main><script>
+async function runLocalChangeTests() {
+  const output = document.getElementById(
+    "localChangeResults"
+  );
+
+  output.replaceChildren();
+
+  let passed = 0;
+  let failed = 0;
+
+  const accountA = "test-" + crypto.randomUUID();
+  const accountB = "test-" + crypto.randomUUID();
+
+  const original = JSON.stringify({
+    profile: {name: "Sample Teacher"},
+    year: "2026-2027",
+    term: "1",
+    learners: []
+  });
+
+  const modified = JSON.stringify({
+    profile: {name: "Sample Teacher"},
+    year: "2026-2027",
+    term: "1",
+    learners: [{name: "Sample Learner"}]
+  });
+
+  const sampleEncrypted = JSON.stringify({
+    version: 1,
+    salt: btoa("a".repeat(16)),
+    iv: btoa("b".repeat(12)),
+    cipher: btoa("c".repeat(32))
+  });
+
+  async function test(name, callback) {
+    const row = document.createElement("p");
+
+    try {
+      if (await callback() !== true) {
+        throw new Error("Unexpected result");
+      }
+
+      passed++;
+      row.className = "pass";
+      row.textContent = "PASS: " + name;
+
+    } catch (error) {
+      failed++;
+      row.className = "fail";
+      row.textContent =
+        "FAIL: " + name + " — " + error.message;
+    }
+
+    output.appendChild(row);
+  }
+
+  try {
+    await test("SHA-256 fingerprint generated", async () => {
+      const hash = await hashTeachAssistSnapshot(original);
+      return /^[a-f0-9]{64}$/.test(hash);
+    });
+
+    await test("Identical records produce identical hashes",
+      async () => {
+        const first =
+          await hashTeachAssistSnapshot(original);
+
+        const second =
+          await hashTeachAssistSnapshot(original);
+
+        return first === second;
+      }
+    );
+
+    await test("Unsynchronized workspace detected",
+      async () => {
+        return await hasTeachAssistLocalChanges(
+          accountA,
+          original
+        ) === true;
+      }
+    );
+
+    await test("Synchronization metadata saved",
+      async () => {
+        await saveTeachAssistSyncState(
+          accountA,
+          1,
+          sampleEncrypted,
+          original
+        );
+
+        const state =
+          getTeachAssistSyncState(accountA);
+
+        return state !== null &&
+          state.version === 1 &&
+          state.snapshotHash ===
+            await hashTeachAssistSnapshot(original);
+      }
+    );
+
+    await test("Unchanged workspace detected",
+      async () => {
+        return await hasTeachAssistLocalChanges(
+          accountA,
+          original
+        ) === false;
+      }
+    );
+
+    await test("Modified workspace detected",
+      async () => {
+        return await hasTeachAssistLocalChanges(
+          accountA,
+          modified
+        ) === true;
+      }
+    );
+
+    await test("Account metadata isolation",
+      async () => {
+        return getTeachAssistSyncState(accountB)
+          === null &&
+          getTeachAssistSyncState(accountA)
+          !== null;
+      }
+    );
+
+  } finally {
+    localStorage.removeItem(
+      getTeachAssistSyncStorageKey(accountA)
+    );
+
+    localStorage.removeItem(
+      getTeachAssistSyncStorageKey(accountB)
+    );
+  }
+
+  const summary = document.createElement("h3");
+
+  summary.textContent =
+    "Passed: " + passed + " | Failed: " + failed;
+
+  summary.className =
+    failed === 0 ? "pass" : "fail";
+
+  output.appendChild(summary);
+}
+</script>
+
+<main style="margin-top:20px">
+  <h2>Local Change Detection Test</h2>
+
+  <p>Uses temporary test accounts and sample records.</p>
+
+  <button onclick="runLocalChangeTests()">
+    Run Local Change Tests
+  </button>
+
+  <div id="localChangeResults"></div>
 </main>
+
 
 </body>
 </html>
