@@ -493,5 +493,269 @@ async function runLocalChangeTests() {
 </main>
 
 
+<script>
+async function runCloudCommunicationTests() {
+  const output = document.getElementById(
+    "cloudCommunicationResults"
+  );
+
+  output.replaceChildren();
+
+  let passed = 0;
+  let failed = 0;
+
+  const sampleEncrypted = JSON.stringify({
+    version: 1,
+    salt: btoa("a".repeat(16)),
+    iv: btoa("b".repeat(12)),
+    cipher: btoa("c".repeat(32))
+  });
+
+  const originalDeviceFunction =
+    window.getTeachAssistDeviceIdentifier;
+
+  window.getTeachAssistDeviceIdentifier =
+    () => "test-device-" + crypto.randomUUID();
+
+  function mockClient(response, error = null) {
+    return {
+      rpc: async () => ({
+        data: response,
+        error: error
+      })
+    };
+  }
+
+  async function test(name, callback) {
+    const row = document.createElement("p");
+
+    try {
+      if (await callback() !== true) {
+        throw new Error("Unexpected result");
+      }
+
+      passed++;
+      row.className = "pass";
+      row.textContent = "PASS: " + name;
+
+    } catch (error) {
+      failed++;
+      row.className = "fail";
+      row.textContent =
+        "FAIL: " + name + " — " + error.message;
+    }
+
+    output.appendChild(row);
+  }
+
+  async function rejects(callback) {
+    try {
+      await callback();
+      return false;
+    } catch {
+      return true;
+    }
+  }
+
+  try {
+    await test("Empty cloud storage detected",
+      async () => {
+        const result =
+          await fetchTeachAssistCloudWorkspace(
+            mockClient({
+              success: true,
+              exists: false,
+              version: 0
+            })
+          );
+
+        return result.exists === false &&
+          result.version === 0;
+      }
+    );
+
+    await test("Encrypted workspace retrieved",
+      async () => {
+        const result =
+          await fetchTeachAssistCloudWorkspace(
+            mockClient({
+              success: true,
+              exists: true,
+              version: 1,
+              encrypted_data: sampleEncrypted
+            })
+          );
+
+        return result.exists === true &&
+          result.version === 1 &&
+          result.encrypted_data === sampleEncrypted;
+      }
+    );
+
+    await test("Encrypted workspace upload accepted",
+      async () => {
+        const client = {
+          rpc: async (name, args) => {
+            if (
+              name !== "sync_teacher_workspace" ||
+              args.p_encrypted_data !== sampleEncrypted ||
+              args.p_expected_version !== 0 ||
+              !args.p_device_identifier
+            ) {
+              throw new Error("Invalid RPC arguments");
+            }
+
+            return {
+              data: {
+                success: true,
+                version: 1
+              },
+              error: null
+            };
+          }
+        };
+
+        const result =
+          await uploadTeachAssistCloudWorkspace(
+            client,
+            sampleEncrypted,
+            0
+          );
+
+        return result.success === true &&
+          result.version === 1;
+      }
+    );
+
+    await test("Version conflict detected",
+      async () => {
+        const result =
+          await uploadTeachAssistCloudWorkspace(
+            mockClient({
+              success: false,
+              reason: "version_conflict"
+            }),
+            sampleEncrypted,
+            1
+          );
+
+        return result.success === false &&
+          result.conflict === true;
+      }
+    );
+
+    await test("Invalid cloud workspace rejected",
+      async () => {
+        return await rejects(() =>
+          fetchTeachAssistCloudWorkspace(
+            mockClient({
+              success: true,
+              exists: true,
+              version: 1,
+              encrypted_data: "invalid-data"
+            })
+          )
+        );
+      }
+    );
+
+    await test("Plaintext upload blocked",
+      async () => {
+        let rpcCalled = false;
+
+        const client = {
+          rpc: async () => {
+            rpcCalled = true;
+            return {
+              data: {success: true},
+              error: null
+            };
+          }
+        };
+
+        const rejected = await rejects(() =>
+          uploadTeachAssistCloudWorkspace(
+            client,
+            "Unencrypted sample records",
+            0
+          )
+        );
+
+        return rejected && !rpcCalled;
+      }
+    );
+
+    await test("Invalid version rejected",
+      async () => {
+        let rpcCalled = false;
+
+        const client = {
+          rpc: async () => {
+            rpcCalled = true;
+            return {
+              data: {success: true},
+              error: null
+            };
+          }
+        };
+
+        const rejected = await rejects(() =>
+          uploadTeachAssistCloudWorkspace(
+            client,
+            sampleEncrypted,
+            -1
+          )
+        );
+
+        return rejected && !rpcCalled;
+      }
+    );
+
+    await test("Connection error handled",
+      async () => {
+        return await rejects(() =>
+          fetchTeachAssistCloudWorkspace(
+            mockClient(
+              null,
+              {message: "Simulated connection error"}
+            )
+          )
+        );
+      }
+    );
+
+  } finally {
+    if (originalDeviceFunction === undefined) {
+      delete window.getTeachAssistDeviceIdentifier;
+    } else {
+      window.getTeachAssistDeviceIdentifier =
+        originalDeviceFunction;
+    }
+  }
+
+  const summary = document.createElement("h3");
+
+  summary.textContent =
+    "Passed: " + passed + " | Failed: " + failed;
+
+  summary.className =
+    failed === 0 ? "pass" : "fail";
+
+  output.appendChild(summary);
+}
+</script>
+
+<main style="margin-top:20px">
+  <h2>Cloud Communication Test</h2>
+
+  <p>Uses simulated server responses only.</p>
+
+  <button onclick="runCloudCommunicationTests()">
+    Run Cloud Communication Tests
+  </button>
+
+  <div id="cloudCommunicationResults"></div>
+</main>
+
 </body>
 </html>
