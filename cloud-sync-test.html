@@ -974,5 +974,240 @@ async function runSyncPassphraseTests() {
   <div id="syncPassphraseResults"></div>
 </main>
 
+<script>
+async function runWorkspaceRestoreTests() {
+  const output = document.getElementById(
+    "workspaceRestoreResults"
+  );
+
+  const button = document.getElementById(
+    "workspaceRestoreTestButton"
+  );
+
+  output.replaceChildren();
+  button.disabled = true;
+
+  let passed = 0;
+  let failed = 0;
+
+  const syncPassphrase =
+    "TeachAssist-Temporary-Sync-2027";
+
+  const tabletPassword =
+    "Temporary-Tablet-Password";
+
+  const laptopPassword =
+    "Temporary-Laptop-Password";
+
+  const sample = {
+    profile: {
+      name: "Sample Teacher",
+      school: "Sample High School"
+    },
+    year: "2026-2027",
+    term: "1",
+    learners: [
+      {name: "Sample Learner A"},
+      {name: "Sample Learner B"}
+    ],
+    attendance: {
+      sampleDate: ["Present", "Absent"]
+    },
+    grades: {
+      sampleAssessment: [85, 92]
+    },
+    notes: ["Sample teacher note"]
+  };
+
+  const original = JSON.stringify(sample);
+
+  let cloud = null;
+  let restored = null;
+  let tabletVault = null;
+  let laptopVault = null;
+
+  async function test(name, callback) {
+    const row = document.createElement("p");
+
+    try {
+      if (await callback() !== true) {
+        throw new Error("Unexpected result");
+      }
+
+      passed++;
+      row.className = "pass";
+      row.textContent = "PASS: " + name;
+
+    } catch (error) {
+      failed++;
+      row.className = "fail";
+      row.textContent =
+        "FAIL: " + name + " — " + error.message;
+    }
+
+    output.appendChild(row);
+  }
+
+  async function rejects(callback) {
+    try {
+      await callback();
+      return false;
+    } catch {
+      return true;
+    }
+  }
+
+  try {
+    await test("Source workspace encrypted",
+      async () => {
+        cloud =
+          await encryptTeachAssistSyncWorkspace(
+            sample,
+            syncPassphrase
+          );
+
+        return validateTeachAssistEncryptedWorkspace(
+          cloud.encryptedSnapshot
+        );
+      }
+    );
+
+    await test("Cloud workspace decrypted",
+      async () => {
+        restored =
+          await decryptTeachAssistSyncWorkspace(
+            cloud.encryptedSnapshot,
+            syncPassphrase
+          );
+
+        return JSON.stringify(restored) === original;
+      }
+    );
+
+    await test("Teacher and learner records preserved",
+      async () => {
+        return restored.profile.name ===
+          sample.profile.name &&
+          JSON.stringify(restored.learners) ===
+          JSON.stringify(sample.learners);
+      }
+    );
+
+    await test("Attendance, grades and notes preserved",
+      async () => {
+        return JSON.stringify(restored.attendance) ===
+          JSON.stringify(sample.attendance) &&
+          JSON.stringify(restored.grades) ===
+          JSON.stringify(sample.grades) &&
+          JSON.stringify(restored.notes) ===
+          JSON.stringify(sample.notes);
+      }
+    );
+
+    await test("Workspace re-encrypted for tablet",
+      async () => {
+        tabletVault =
+          await encryptTeachAssistSyncWorkspace(
+            restored,
+            tabletPassword
+          );
+
+        return validateTeachAssistEncryptedWorkspace(
+          tabletVault.encryptedSnapshot
+        );
+      }
+    );
+
+    await test("Workspace re-encrypted for laptop",
+      async () => {
+        laptopVault =
+          await encryptTeachAssistSyncWorkspace(
+            restored,
+            laptopPassword
+          );
+
+        return validateTeachAssistEncryptedWorkspace(
+          laptopVault.encryptedSnapshot
+        );
+      }
+    );
+
+    await test("Tablet password restores all records",
+      async () => {
+        const result =
+          await decryptTeachAssistSyncWorkspace(
+            tabletVault.encryptedSnapshot,
+            tabletPassword
+          );
+
+        return JSON.stringify(result) === original;
+      }
+    );
+
+    await test("Laptop password restores all records",
+      async () => {
+        const result =
+          await decryptTeachAssistSyncWorkspace(
+            laptopVault.encryptedSnapshot,
+            laptopPassword
+          );
+
+        return JSON.stringify(result) === original;
+      }
+    );
+
+    await test("Different device passwords remain independent",
+      async () => {
+        return await rejects(() =>
+          decryptTeachAssistSyncWorkspace(
+            tabletVault.encryptedSnapshot,
+            laptopPassword
+          )
+        ) &&
+        await rejects(() =>
+          decryptTeachAssistSyncWorkspace(
+            laptopVault.encryptedSnapshot,
+            tabletPassword
+          )
+        );
+      }
+    );
+
+    await test("Original workspace remains unchanged",
+      async () => {
+        return JSON.stringify(sample) === original;
+      }
+    );
+
+  } finally {
+    button.disabled = false;
+  }
+
+  const summary = document.createElement("h3");
+
+  summary.textContent =
+    "Passed: " + passed + " | Failed: " + failed;
+
+  summary.className =
+    failed === 0 ? "pass" : "fail";
+
+  output.appendChild(summary);
+}
+</script>
+
+<main style="margin-top:20px">
+  <h2>Workspace Restoration Test</h2>
+
+  <p>Simulates restoration across devices with different passwords.</p>
+
+  <button
+    id="workspaceRestoreTestButton"
+    onclick="runWorkspaceRestoreTests()">
+    Run Workspace Restore Tests
+  </button>
+
+  <div id="workspaceRestoreResults"></div>
+</main>
+
 </body>
 </html>
