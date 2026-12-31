@@ -449,7 +449,140 @@ liveCloudTestButton.onclick =
   runLiveCloudTest;
 
 document.querySelector("header")
-  .appendChild(liveCloudTestButton);
+  .appendChild(liveCloudTestButton);async function runActualVaultTest() {
+  if (locked || !vaultKey) {
+    alert("Unlock your workspace first.");
+    return;
+  }
+
+  const testButton =
+    document.getElementById("actualVaultTestButton");
+
+  testButton.disabled = true;
+
+  const results = [];
+
+  const sample = {
+    profile: {
+      name: "Temporary Test Teacher"
+    },
+    year: "2026-2027",
+    term: "1",
+    learners: [
+      {name: "Temporary Test Learner"}
+    ]
+  };
+
+  const syncPassphrase =
+    "Temporary-Cloud-Test-2027";
+
+  const localPassword =
+    "Temporary-Local-Test-2027";
+
+  try {
+    const original = JSON.stringify(sample);
+
+    const cloud =
+      await encryptTeachAssistSyncWorkspace(
+        sample,
+        syncPassphrase
+      );
+
+    results.push("Cloud encryption: PASS");
+
+    const restored =
+      await decryptTeachAssistSyncWorkspace(
+        cloud.encryptedSnapshot,
+        syncPassphrase
+      );
+
+    if (JSON.stringify(restored) !== original) {
+      throw new Error("Cloud restoration mismatch.");
+    }
+
+    results.push("Cloud decryption: PASS");
+
+    const testSalt = crypto.getRandomValues(
+      new Uint8Array(16)
+    );
+
+    const testKey = await derive(
+      localPassword,
+      testSalt
+    );
+
+    results.push("Actual vault key derivation: PASS");
+
+    const localEncrypted = await seal(
+      restored,
+      testKey,
+      testSalt
+    );
+
+    if (!validateTeachAssistEncryptedWorkspace(
+      JSON.stringify(localEncrypted)
+    )) {
+      throw new Error("Local vault format mismatch.");
+    }
+
+    results.push("Actual vault encryption: PASS");
+
+    const opened = await openVault(
+      localEncrypted,
+      localPassword
+    );
+
+    const candidates = [
+      opened,
+      opened?.value,
+      opened?.data
+    ];
+
+    const matched = candidates.some(
+      candidate =>
+        JSON.stringify(candidate) === original
+    );
+
+    if (!matched) {
+      throw new Error("Restored vault data mismatch.");
+    }
+
+    results.push("Actual vault decryption: PASS");
+    results.push("Record integrity: PASS");
+
+    alert(
+      "ACTUAL VAULT TEST PASSED\n\n" +
+      results.join("\n") +
+      "\n\nNo saved records were modified."
+    );
+
+  } catch (error) {
+    alert(
+      "ACTUAL VAULT TEST FAILED\n\n" +
+      results.join("\n") +
+      "\n\nError: " + error.message
+    );
+
+  } finally {
+    testButton.disabled = false;
+  }
+}
+
+const actualVaultTestButton =
+  document.createElement("button");
+
+actualVaultTestButton.id =
+  "actualVaultTestButton";
+
+actualVaultTestButton.textContent =
+  "Test Vault Compatibility";
+
+actualVaultTestButton.onclick =
+  runActualVaultTest;
+
+document.querySelector("header")
+  .appendChild(actualVaultTestButton);
+
 </script>
 
 <script>
