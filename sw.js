@@ -1,9 +1,10 @@
 
-const C = 'teacher-assistant-phase22';
+const C = 'teacher-assistant-phase23';
 
 const assets = [
   './index.html',
-  './license-verifier.js',
+  './license-verifier.js?v=20270101-1',
+  './cloud-sync.js',
   './manifest.webmanifest',
   './icon-192.png',
   './icon-512.png'
@@ -33,14 +34,17 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+
   if (
     e.request.method !== 'GET' ||
-    new URL(e.request.url).origin !== location.origin
+    url.origin !== self.location.origin
   ) return;
 
   if (
     e.request.mode === 'navigate' ||
-    e.request.url.endsWith('/license-verifier.js')
+    url.pathname.endsWith('/license-verifier.js') ||
+    url.pathname.endsWith('/cloud-sync.js')
   ) {
     e.respondWith(
       fetch(e.request, { cache: 'no-cache' })
@@ -51,22 +55,24 @@ self.addEventListener('fetch', e => {
             await cache.put(
               e.request.mode === 'navigate'
                 ? './index.html'
-                : './license-verifier.js',
+                : e.request,
               response.clone()
             );
           }
 
           return response;
         })
-        .catch(() =>
-          caches.open(C).then(c =>
-            c.match(
-              e.request.mode === 'navigate'
-                ? './index.html'
-                : './license-verifier.js'
-            )
-          )
-        )
+        .catch(async () => {
+          const cache = await caches.open(C);
+
+          const cached = await cache.match(
+            e.request.mode === 'navigate'
+              ? './index.html'
+              : e.request
+          );
+
+          return cached || Response.error();
+        })
     );
 
     return;
