@@ -2833,8 +2833,10 @@ document.addEventListener(
 setTimeout(runTeachAssistAutoSyncCheck, 3000);
 
 let teachAssistSyncAuthorization = null;
+let teachAssistSyncAuthorizationGeneration = 0;
 
 function clearTeachAssistSyncAuthorization() {
+  teachAssistSyncAuthorizationGeneration++;
   teachAssistSyncAuthorization = null;
 }
 
@@ -2863,6 +2865,9 @@ function getTeachAssistSyncAuthorization() {
 async function authorizeTeachAssistSync(passphrase) {
   clearTeachAssistSyncAuthorization();
 
+  const authorizationGeneration =
+    teachAssistSyncAuthorizationGeneration;
+
   if (
     locked ||
     !activeUser ||
@@ -2887,6 +2892,8 @@ async function authorizeTeachAssistSync(passphrase) {
 
   function verifySession() {
     if (
+      authorizationGeneration !==
+        teachAssistSyncAuthorizationGeneration ||
       locked ||
       activeUser !== userId ||
       onlineClient !== client ||
