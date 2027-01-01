@@ -2709,6 +2709,129 @@ syncCenterButton.onclick =
 
 document.querySelector("header")
   .appendChild(syncCenterButton);
+ 
+let teachAssistAutoCheckRunning = false;
+
+const teachAssistAutoSyncIndicator =
+  document.createElement("div");
+
+teachAssistAutoSyncIndicator.style.cssText = `
+  font-size:12px;
+  padding:8px 12px;
+  border-radius:8px;
+  background:#f1f5f9;
+  color:#64748b;
+  margin:6px;
+`;
+
+teachAssistAutoSyncIndicator.textContent =
+  "Sync monitor: Waiting";
+
+document.querySelector("header")
+  .appendChild(teachAssistAutoSyncIndicator);
+
+async function runTeachAssistAutoSyncCheck() {
+
+  if (teachAssistAutoCheckRunning ||
+      document.hidden) return;
+
+  if (locked || !activeUser || !vaultKey) {
+    teachAssistAutoSyncIndicator.textContent =
+      "Sync monitor: Workspace locked";
+    return;
+  }
+
+  if (!navigator.onLine || teachAssistOfflineMode) {
+    teachAssistAutoSyncIndicator.textContent =
+      "Sync monitor: Offline";
+    return;
+  }
+
+  if (teachAssistRestoreInProgress ||
+      teachAssistCloudUpdateInProgress) return;
+
+  teachAssistAutoCheckRunning = true;
+
+  try {
+    const userId = activeUser;
+
+    const result =
+      await getTeachAssistUnifiedSyncStatus();
+
+    if (locked || activeUser !== userId) {
+      teachAssistAutoSyncIndicator.textContent =
+        "Sync monitor: Session changed";
+      return;
+    }
+
+    const messages = {
+      synchronized: "Versions match",
+      local_changes: "Local changes pending",
+      cloud_newer: "Cloud update available",
+      conflict: "Conflict requires attention",
+      offline: "Offline",
+      locked: "Workspace locked",
+      not_configured: "Not configured",
+      verification_required: "Verification required",
+      error: "Status check failed"
+    };
+
+    const colors = {
+      synchronized: "#15803d",
+      local_changes: "#b45309",
+      cloud_newer: "#2563eb",
+      conflict: "#b91c1c",
+      error: "#b91c1c"
+    };
+
+    teachAssistAutoSyncIndicator.textContent =
+      "Sync monitor: " +
+      (messages[result.state] || "Unknown status");
+
+    teachAssistAutoSyncIndicator.style.color =
+      colors[result.state] || "#64748b";
+
+  } catch (error) {
+
+    teachAssistAutoSyncIndicator.textContent =
+      "Sync monitor: Check failed";
+
+    teachAssistAutoSyncIndicator.style.color =
+      "#b91c1c";
+
+  } finally {
+
+    teachAssistAutoCheckRunning = false;
+
+  }
+}
+
+setInterval(runTeachAssistAutoSyncCheck, 60000);
+
+window.addEventListener(
+  "online",
+  runTeachAssistAutoSyncCheck
+);
+
+window.addEventListener("offline", () => {
+  teachAssistAutoSyncIndicator.textContent =
+    "Sync monitor: Offline";
+
+  teachAssistAutoSyncIndicator.style.color =
+    "#64748b";
+});
+
+document.addEventListener(
+  "visibilitychange",
+  () => {
+    if (!document.hidden) {
+      runTeachAssistAutoSyncCheck();
+    }
+  }
+);
+
+setTimeout(runTeachAssistAutoSyncCheck, 3000);
+
 const originalTeachAssistSyncCenter = showTeachAssistSyncCenter;
 
 syncCenterButton.onclick = function () {
