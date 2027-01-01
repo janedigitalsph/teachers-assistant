@@ -2952,6 +2952,187 @@ window.addEventListener(
   clearTeachAssistSyncAuthorization
 );
 
+function showTeachAssistSyncAuthorization() {
+  if (locked || !activeUser || !vaultKey) {
+    alert("Unlock your workspace first.");
+    return;
+  }
+
+  const dialog = document.createElement("dialog");
+
+  dialog.style.cssText = `
+    width:90%;
+    max-width:420px;
+    padding:24px;
+    border:1px solid #e2e8f0;
+    border-radius:18px;
+    background:#ffffff;
+    color:#334155;
+    box-sizing:border-box;
+  `;
+
+  dialog.innerHTML = `
+    <h2 style="margin-top:0;">
+      Synchronization Authorization
+    </h2>
+
+    <p id="syncAuthStatus" role="status"></p>
+
+    <p style="font-size:13px;color:#64748b;">
+      Authorize secure synchronization for 30 minutes.
+      Your passphrase will not be saved to browser storage.
+    </p>
+
+    <label for="syncAuthPassphrase">
+      Synchronization passphrase
+    </label>
+
+    <div style="display:flex;gap:8px;margin:10px 0;">
+      <input
+        id="syncAuthPassphrase"
+        type="password"
+        autocomplete="off"
+        style="width:100%;min-width:0;"
+      >
+      <button id="syncAuthShow">Show</button>
+    </div>
+
+    <div style="display:grid;gap:10px;">
+      <button id="syncAuthEnable">
+        Authorize Session
+      </button>
+
+      <button id="syncAuthDisable">
+        Revoke Authorization
+      </button>
+
+      <button id="syncAuthClose">
+        Close
+      </button>
+    </div>
+  `;
+
+  document.body.appendChild(dialog);
+
+  const find = id => dialog.querySelector("#" + id);
+
+  const input = find("syncAuthPassphrase");
+  const status = find("syncAuthStatus");
+  const enable = find("syncAuthEnable");
+  const disable = find("syncAuthDisable");
+  const close = find("syncAuthClose");
+  const show = find("syncAuthShow");
+
+  let busy = false;
+
+  function refreshStatus() {
+    const authorization =
+      getTeachAssistSyncAuthorization();
+
+    status.textContent = authorization
+      ? "Authorized until " +
+        new Date(
+          authorization.expiresAt
+        ).toLocaleTimeString()
+      : "Session not authorized";
+
+    status.style.color = authorization
+      ? "#15803d"
+      : "#64748b";
+
+    disable.disabled = busy || !authorization;
+    enable.disabled = busy || !!authorization;
+    input.disabled = busy || !!authorization;
+    show.disabled = busy || !!authorization;
+  }
+
+  show.onclick = () => {
+    input.type = input.type === "password"
+      ? "text"
+      : "password";
+
+    show.textContent = input.type === "password"
+      ? "Show"
+      : "Hide";
+  };
+
+  enable.onclick = async () => {
+    if (busy) return;
+
+    busy = true;
+
+    let passphrase = input.value;
+
+    input.value = "";
+    input.type = "password";
+    show.textContent = "Show";
+
+    refreshStatus();
+    close.disabled = true;
+
+    status.textContent = "Verifying authorization...";
+
+    try {
+      await authorizeTeachAssistSync(passphrase);
+
+    } catch (error) {
+      clearTeachAssistSyncAuthorization();
+
+      status.textContent = error.message;
+      status.style.color = "#b91c1c";
+
+      alert(error.message);
+
+    } finally {
+      passphrase = "";
+      busy = false;
+      close.disabled = false;
+      refreshStatus();
+    }
+  };
+
+  disable.onclick = () => {
+    if (busy) return;
+
+    clearTeachAssistSyncAuthorization();
+    input.value = "";
+    refreshStatus();
+  };
+
+  close.onclick = () => {
+    if (!busy) dialog.close();
+  };
+
+  dialog.addEventListener("cancel", event => {
+    if (busy) event.preventDefault();
+  });
+
+  const refreshTimer = setInterval(() => {
+    if (!busy) refreshStatus();
+  }, 1000);
+
+  dialog.addEventListener("close", () => {
+    clearInterval(refreshTimer);
+    input.value = "";
+    dialog.remove();
+  });
+
+  refreshStatus();
+  dialog.showModal();
+}
+
+const syncAuthorizationButton =
+  document.createElement("button");
+
+syncAuthorizationButton.textContent =
+  "Sync Authorization";
+
+syncAuthorizationButton.onclick =
+  showTeachAssistSyncAuthorization;
+
+document.querySelector("header")
+  .appendChild(syncAuthorizationButton);
+
 const originalTeachAssistSyncCenter = showTeachAssistSyncCenter;
 
 syncCenterButton.onclick = function () {
