@@ -2832,6 +2832,126 @@ document.addEventListener(
 
 setTimeout(runTeachAssistAutoSyncCheck, 3000);
 
+let teachAssistSyncAuthorization = null;
+
+function clearTeachAssistSyncAuthorization() {
+  teachAssistSyncAuthorization = null;
+}
+
+function getTeachAssistSyncAuthorization() {
+  const authorization = teachAssistSyncAuthorization;
+
+  if (!authorization) return null;
+
+  if (
+    locked ||
+    !activeUser ||
+    !vaultKey ||
+    activeUser !== authorization.userId ||
+    onlineClient !== authorization.client ||
+    vaultKey !== authorization.vaultKey ||
+    vaultName !== authorization.vaultName ||
+    Date.now() >= authorization.expiresAt
+  ) {
+    clearTeachAssistSyncAuthorization();
+    return null;
+  }
+
+  return authorization;
+}
+
+async function authorizeTeachAssistSync(passphrase) {
+  clearTeachAssistSyncAuthorization();
+
+  if (
+    locked ||
+    !activeUser ||
+    !vaultKey ||
+    !onlineClient ||
+    !navigator.onLine ||
+    teachAssistOfflineMode
+  ) {
+    throw new Error(
+      "Log in online and unlock your workspace first."
+    );
+  }
+
+  if (!validateTeachAssistSyncPassphrase(passphrase)) {
+    throw new Error("Invalid synchronization passphrase.");
+  }
+
+  const userId = activeUser;
+  const client = onlineClient;
+  const key = vaultKey;
+  const name = vaultName;
+
+  function verifySession() {
+    if (
+      locked ||
+      activeUser !== userId ||
+      onlineClient !== client ||
+      vaultKey !== key ||
+      vaultName !== name ||
+      !navigator.onLine ||
+      teachAssistOfflineMode
+    ) {
+      throw new Error("Workspace session changed.");
+    }
+  }
+
+  const downloaded =
+    await downloadTeachAssistCloudWorkspace(
+      client,
+      userId,
+      passphrase
+    );
+
+  verifySession();
+
+  if (!downloaded.success || !downloaded.verified) {
+    throw new Error("Cloud verification failed.");
+  }
+
+  const baseline = getTeachAssistSyncState(userId);
+
+  if (
+    !baseline ||
+    baseline.version !== downloaded.version ||
+    baseline.snapshotHash !== downloaded.snapshotHash
+  ) {
+    throw new Error(
+      "Cloud baseline mismatch. Resolve synchronization first."
+    );
+  }
+
+  verifySession();
+
+  teachAssistSyncAuthorization = {
+    userId: userId,
+    client: client,
+    vaultKey: key,
+    vaultName: name,
+    passphrase: passphrase,
+    authorizedAt: Date.now(),
+    expiresAt: Date.now() + 30 * 60 * 1000
+  };
+
+  return {
+    success: true,
+    version: downloaded.version,
+    expiresAt: teachAssistSyncAuthorization.expiresAt
+  };
+}
+
+setInterval(() => {
+  getTeachAssistSyncAuthorization();
+}, 1000);
+
+window.addEventListener(
+  "pagehide",
+  clearTeachAssistSyncAuthorization
+);
+
 const originalTeachAssistSyncCenter = showTeachAssistSyncCenter;
 
 syncCenterButton.onclick = function () {
